@@ -1,49 +1,48 @@
 import AppKit
 
 enum NotchGeometry {
-    struct Metrics {
-        var menuBarHeight: CGFloat
-        var notchWidth: CGFloat
-        var hasNotch: Bool
-    }
-
     static func preferredScreen() -> NSScreen? {
-        NSScreen.screens.first { metrics($0).hasNotch } ?? NSScreen.main
+        NSScreen.screens.first { notchBand($0) != nil } ?? NSScreen.main
     }
 
-    static func metrics(_ screen: NSScreen) -> Metrics {
-        let inset = screen.frame.maxY - screen.visibleFrame.maxY
-        let menuBarHeight = inset > 1 ? inset : 24
-        if #available(macOS 12.0, *) {
-            let left = screen.auxiliaryTopLeftArea?.width ?? 0
-            let right = screen.auxiliaryTopRightArea?.width ?? 0
-            if left > 0, right > 0 {
-                let notch = screen.frame.width - left - right
-                return Metrics(menuBarHeight: menuBarHeight, notchWidth: max(notch, 160), hasNotch: true)
+    /// The camera housing, in screen coordinates. The collapsed island uses this
+    /// rectangle itself so it cannot extend into the desktop under the notch.
+    static func notchBand(_ screen: NSScreen) -> CGRect? {
+        guard #available(macOS 12.0, *),
+              let left = screen.auxiliaryTopLeftArea,
+              let right = screen.auxiliaryTopRightArea,
+              left.width > 0,
+              right.width > 0
+        else {
+            return nil
+        }
+
+        let height = max(left.height, right.height, 1)
+        let width = abs(right.minX - left.maxX)
+        guard width > 1 else {
+            return nil
+        }
+        let x = min(left.maxX, right.minX)
+        return CGRect(x: x, y: screen.frame.maxY - height, width: width, height: height)
+    }
+
+    static func panelFrame(screen: NSScreen, expanded: Bool, meterCount: Int) -> CGRect {
+        if let notch = notchBand(screen) {
+            if expanded {
+                let width: CGFloat = 340
+                let height: CGFloat = 220
+                return CGRect(
+                    x: notch.midX - width / 2,
+                    y: screen.frame.maxY - height,
+                    width: width,
+                    height: height)
             }
-        }
-        if screen.safeAreaInsets.top > 0 {
-            return Metrics(menuBarHeight: menuBarHeight, notchWidth: 200, hasNotch: true)
-        }
-        return Metrics(menuBarHeight: menuBarHeight, notchWidth: 0, hasNotch: false)
-    }
-
-    static func panelFrame(screen: NSScreen, expanded: Bool, meterCount: Int, hasHeadline: Bool) -> CGRect {
-        let metrics = metrics(screen)
-        let width: CGFloat
-        let height: CGFloat
-        if expanded {
-            width = 340
-            height = 220
-        } else if metrics.hasNotch {
-            let needed: CGFloat = hasHeadline ? 220 : CGFloat(max(meterCount, 1)) * 78 + 20
-            width = min(max(metrics.notchWidth, needed), metrics.notchWidth + 64)
-            height = metrics.menuBarHeight
-        } else {
-            width = hasHeadline ? 240 : CGFloat(max(meterCount, 1)) * 78 + 20
-            height = metrics.menuBarHeight
+            return notch
         }
 
+        let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, 24)
+        let width: CGFloat = expanded ? 340 : CGFloat(max(meterCount, 1)) * 44 + 20
+        let height: CGFloat = expanded ? 220 : menuBar
         return CGRect(
             x: screen.frame.midX - width / 2,
             y: screen.frame.maxY - height,

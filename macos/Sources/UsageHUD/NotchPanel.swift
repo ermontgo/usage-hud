@@ -1,8 +1,19 @@
 import AppKit
 import SwiftUI
 
+final class IslandWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    /// AppKit otherwise slides the window down into the visible frame, which
+    /// places it under the notch instead of in the camera housing.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+}
+
 final class NotchPanel {
-    private let panel: NSPanel
+    private let panel: IslandWindow
     private let host: TrackingHost
     private let client: WorkerClient
     private var hovering = false
@@ -13,20 +24,23 @@ final class NotchPanel {
     init(client: WorkerClient) {
         self.client = client
         let screen = NotchGeometry.preferredScreen() ?? NSScreen.screens[0]
-        let frame = NotchGeometry.panelFrame(screen: screen, expanded: false, meterCount: 0, hasHeadline: false)
-        panel = NSPanel(
+        let frame = NotchGeometry.panelFrame(screen: screen, expanded: false, meterCount: 0)
+        panel = IslandWindow(
             contentRect: frame,
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
             backing: .buffered,
             defer: false)
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
+        panel.isMovable = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
         panel.ignoresMouseEvents = false
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
         host = TrackingHost(rootView: NotchRoot(
             snapshot: client.snapshot,
             ready: false,
@@ -34,6 +48,10 @@ final class NotchPanel {
             onPin: {},
             onSettings: {},
             onQuit: {}))
+        if #available(macOS 13.0, *) {
+            host.sizingOptions = []
+            host.safeAreaRegions = []
+        }
         host.onHover = { [weak self] inside in
             self?.hovering = inside
             self?.render()
@@ -55,13 +73,10 @@ final class NotchPanel {
         guard let screen = NotchGeometry.preferredScreen() ?? panel.screen ?? NSScreen.main else {
             return
         }
-        let meters = snapshot.configuredMeters.count
         let frame = NotchGeometry.panelFrame(
             screen: screen,
             expanded: expanded,
-            meterCount: meters,
-            hasHeadline: snapshot.headline != nil)
-        panel.setFrame(frame, display: true)
+            meterCount: snapshot.configuredMeters.count)
         host.rootView = NotchRoot(
             snapshot: snapshot,
             ready: client.ready,
@@ -69,6 +84,8 @@ final class NotchPanel {
             onPin: { [weak self] in self?.togglePin() },
             onSettings: { [weak self] in self?.onSettings?() },
             onQuit: { [weak self] in self?.onQuit?() })
+        panel.setFrame(frame, display: true)
+        host.frame = CGRect(origin: .zero, size: frame.size)
     }
 
     private func togglePin() {
@@ -96,6 +113,13 @@ final class NotchPanel {
 final class TrackingHost: NSHostingView<NotchRoot> {
     var onHover: ((Bool) -> Void)?
     var onRightClick: (() -> Void)?
+
+    override var intrinsicContentSize: NSSize {
+        guard let window else {
+            return super.intrinsicContentSize
+        }
+        return window.frame.size
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -134,46 +158,48 @@ struct NotchRoot: View {
     var onQuit: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: expanded ? 8 : 0) {
+        Group {
             if ready {
-                if let headline = snapshot.headline {
-                    Text(headline)
-                        .font(.system(size: expanded ? 13 : 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .onTapGesture(perform: onPin)
-                }
-                if snapshot.configuredMeters.isEmpty && !snapshot.showAgents {
-                    Text("Set up")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .onTapGesture(perform: onSettings)
-                } else if expanded {
+                if expanded {
                     expandedBody
                 } else {
                     collapsedBody
                 }
             }
         }
-        .padding(.horizontal, expanded ? 14 : 10)
+        .padding(.horizontal, expanded ? 14 : 8)
         .padding(.vertical, expanded ? 12 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: expanded ? .topLeading : .center)
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: expanded ? 16 : 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: expanded ? 16 : 6, style: .continuous))
+        .ignoresSafeArea()
     }
 
     private var collapsedBody: some View {
-        HStack(spacing: 10) {
-            ForEach(snapshot.configuredMeters) { meter in
-                Text("\(meter.title) \(meter.meter.summary)")
+        HStack(spacing: 8) {
+            if snapshot.configuredMeters.isEmpty && !snapshot.showAgents {
+                Image(systemName: "gearshape.fill")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(meter.meter.freshness == "Stale" ? Color.orange : Color.white)
-                    .lineLimit(1)
-            }
-            if snapshot.showAgents {
-                Text(agentCount)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white)
+                    .onTapGesture(perform: onSettings)
+            } else {
+                if snapshot.headline != nil {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                ForEach(snapshot.configuredMeters) { meter in
+                    HStack(spacing: 3) {
+                        SourceIcon(title: meter.title)
+                        Text(meter.meter.summary)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(meter.meter.freshness == "Stale" ? Color.orange : Color.white)
+                            .lineLimit(1)
+                    }
+                }
+                if snapshot.showAgents {
+                    AgentIcon(running: runningAgents)
+                }
             }
         }
         .onTapGesture(perform: onPin)
@@ -181,11 +207,20 @@ struct NotchRoot: View {
 
     private var expandedBody: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let headline = snapshot.headline {
+                Text(headline)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
             ForEach(snapshot.configuredMeters) { meter in
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(meter.title)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
+                    HStack(spacing: 4) {
+                        SourceIcon(title: meter.title)
+                        Text(meter.title)
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
                     Text(meter.meter.summary)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(meter.meter.freshness == "Stale" ? Color.orange : Color.white)
@@ -205,12 +240,12 @@ struct NotchRoot: View {
             }
             if snapshot.showAgents {
                 if snapshot.agents.isEmpty {
-                    Text("No recent agents")
+                    Label("No recent agents", systemImage: "person.2")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.7))
                 } else {
                     ForEach(snapshot.agents.prefix(6)) { agent in
-                        Text("\(agent.state == "Running" ? "Running" : "Done") · \(agent.name)")
+                        Label(agent.name, systemImage: agent.state == "Running" ? "person.2.fill" : "checkmark.circle")
                             .font(.caption)
                             .foregroundStyle(.white)
                             .lineLimit(1)
@@ -227,9 +262,56 @@ struct NotchRoot: View {
         }
     }
 
-    private var agentCount: String {
-        let running = snapshot.agents.filter { $0.state == "Running" }.count
-        return running == 1 ? "1 running" : "\(running) running"
+    private var runningAgents: Int {
+        snapshot.agents.filter { $0.state == "Running" }.count
+    }
+}
+
+private struct SourceIcon: View {
+    var title: String
+
+    var body: some View {
+        Group {
+            switch title {
+            case "Cursor":
+                CursorMark()
+            case "Copilot":
+                Image(systemName: "person.2.fill")
+            default:
+                Image(systemName: "sparkle")
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: 12, height: 12)
+    }
+}
+
+private struct CursorMark: View {
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 1, y: 1))
+            path.addLine(to: CGPoint(x: 1, y: 10))
+            path.addLine(to: CGPoint(x: 4.2, y: 7.4))
+            path.addLine(to: CGPoint(x: 7.2, y: 11))
+            path.addLine(to: CGPoint(x: 9, y: 9.8))
+            path.addLine(to: CGPoint(x: 6, y: 6.2))
+            path.addLine(to: CGPoint(x: 9.4, y: 6))
+            path.closeSubpath()
+        }
+        .fill(Color.white)
+    }
+}
+
+private struct AgentIcon: View {
+    var running: Int
+
+    var body: some View {
+        Image(systemName: running > 0 ? "person.2.fill" : "person.2")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(running > 0 ? Color.white : Color.white.opacity(0.55))
+            .frame(width: 14, height: 12)
+            .accessibilityLabel(running == 1 ? "1 agent running" : "\(running) agents running")
     }
 }
 

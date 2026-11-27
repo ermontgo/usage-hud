@@ -15,8 +15,9 @@ Phase 1 is the Mac notch capsule. Phase 2 is the Windows 11 widget. Both read th
 
 macOS has no public Dynamic Island API. Usage HUD draws its own capsule.
 
-- On a notched display the resting capsule stays inside the menu bar, centered on the notch. It does not cover the desktop underneath.
+- On a notched display the resting capsule is the camera housing itself. The window is not allowed to slide down into the desktop.
 - On a display without a notch it sits in the menu bar, centered.
+- Collapsed, each source is an icon plus its percent. Agents are an icon, filled while one is running. Names appear when the island is expanded.
 - Hover expands it downward. Click pins it open. Right-click, or the buttons on the expanded capsule, opens Settings and Quit. There is no separate menu-bar icon.
 - Only sources you have set up appear. Cursor appears after its browser sign-in, Copilot after a GitHub token or `gh auth token`, Claude after a Claude Code session, and agents after a Cursor API key.
 
