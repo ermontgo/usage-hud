@@ -91,7 +91,7 @@ public static class ClaudeUsage
         {
             ClaudeCredentialKind.ApiKey => new UsageMeter(null, "API key", Freshness.Live, "This Claude login has no plan windows.", null, Array.Empty<UsageWindow>()),
             ClaudeCredentialKind.Expired => UsageMeter.Missing("Stale", "Claude Code session expired. Open Claude Code to refresh it."),
-            ClaudeCredentialKind.Missing => UsageMeter.Missing("Sign in", "Sign in with Claude Code."),
+            ClaudeCredentialKind.Missing => UsageMeter.Unconfigured(),
             _ => UsageMeter.Missing("Unavailable")
         };
     }

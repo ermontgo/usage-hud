@@ -16,10 +16,14 @@ public sealed record UsageMeter(
     Freshness Freshness,
     string? Detail,
     DateTimeOffset? ResetsAt,
-    IReadOnlyList<UsageWindow> Windows)
+    IReadOnlyList<UsageWindow> Windows,
+    bool Configured = true)
 {
     public static UsageMeter Missing(string summary, string? detail = null) =>
         new(null, summary, Freshness.Error, detail, null, Array.Empty<UsageWindow>());
+
+    public static UsageMeter Unconfigured() =>
+        new(null, "Sign in", Freshness.Error, null, null, Array.Empty<UsageWindow>(), false);
 
     public UsageMeter AsStale() => this with { Freshness = Freshness.Stale };
 }
@@ -43,15 +47,17 @@ public sealed record Snapshot(
     UsageMeter Copilot,
     UsageMeter Claude,
     IReadOnlyList<AgentCard> Agents,
-    string? Headline)
+    string? Headline,
+    bool ShowAgents = true)
 {
     public static Snapshot Empty(DateTimeOffset now) => new(
         now,
-        UsageMeter.Missing("Sign in"),
-        UsageMeter.Missing("Sign in"),
-        UsageMeter.Missing("Sign in"),
+        UsageMeter.Unconfigured(),
+        UsageMeter.Unconfigured(),
+        UsageMeter.Unconfigured(),
         Array.Empty<AgentCard>(),
-        null);
+        null,
+        false);
 
     public int RunningCount => Agents.Count(agent => agent.State == AgentState.Running);
 }

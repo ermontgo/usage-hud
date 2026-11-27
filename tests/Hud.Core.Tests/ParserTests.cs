@@ -57,6 +57,39 @@ public class ParserTests
     }
 
     [Fact]
+    public void Cursor_usage_uses_included_spend_when_the_percent_field_is_omitted()
+    {
+        var meter = CursorUsage.Parse("""
+            {
+              "billingCycleEnd": "1771077734000",
+              "planUsage": { "includedSpend": 10000, "limit": 40000, "totalPercentUsed": 4 }
+            }
+            """);
+
+        Assert.Equal(25, meter.PercentUsed);
+        Assert.Equal("25%", meter.Summary);
+        Assert.Equal(Freshness.Live, meter.Freshness);
+    }
+
+    [Fact]
+    public void Cursor_usage_treats_an_omitted_zero_allowance_as_empty()
+    {
+        var meter = CursorUsage.Parse("""{"planUsage":{"limit":40000}}""");
+        Assert.Equal(0, meter.PercentUsed);
+        Assert.Equal(Freshness.Live, meter.Freshness);
+    }
+
+    [Fact]
+    public void Cursor_usage_reads_the_summary_plan_when_the_dashboard_shape_is_nested()
+    {
+        var meter = CursorUsage.Parse("""
+            {"individualUsage":{"plan":{"autoPercentUsed":12,"apiPercentUsed":40}}}
+            """);
+        Assert.Equal(40, meter.PercentUsed);
+        Assert.Contains("user_123", CursorUsage.SessionCookie(TokenWithSubject("auth0|user_123")));
+    }
+
+    [Fact]
     public void Cursor_usage_does_not_invent_a_percent_when_plan_usage_is_missing()
     {
         var meter = CursorUsage.Parse("""{"billingCycleEnd":"1771077734000"}""");
@@ -175,6 +208,8 @@ public class ParserTests
 
         var data = AdaptiveCardBuilder.Data(snapshot, now);
         Assert.Contains("\"cursor\":\"46%\"", data);
+        Assert.Contains("\"cursorOn\":true", data);
+        Assert.Contains("$when", template);
         Assert.Contains("\"copilot\":\"Org plan\"", data);
         Assert.Contains("\"headline\":\"Done: Docs\"", data);
         Assert.Contains("Running", data);
@@ -198,5 +233,13 @@ public class ParserTests
         Assert.Contains("\"freshness\":\"Live\"", json);
         Assert.Contains("\"state\":\"Running\"", json);
         Assert.DoesNotContain("\"freshness\":0", json);
+        Assert.False(UsageMeter.Unconfigured().Configured);
+    }
+
+    private static string TokenWithSubject(string subject)
+    {
+        var header = Pkce.Base64Url(Encoding.UTF8.GetBytes("""{"alg":"none"}"""));
+        var payload = Pkce.Base64Url(Encoding.UTF8.GetBytes($"{{\"sub\":\"{subject}\"}}"));
+        return $"{header}.{payload}.sig";
     }
 }

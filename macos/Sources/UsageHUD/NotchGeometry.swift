@@ -1,26 +1,53 @@
 import AppKit
 
 enum NotchGeometry {
-    static func preferredScreen() -> NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+    struct Metrics {
+        var menuBarHeight: CGFloat
+        var notchWidth: CGFloat
+        var hasNotch: Bool
     }
 
-    static func panelFrame(screen: NSScreen, expanded: Bool) -> CGRect {
-        let hasNotch = screen.safeAreaInsets.top > 0
-        let width: CGFloat = expanded ? 360 : (hasNotch ? 250 : 300)
+    static func preferredScreen() -> NSScreen? {
+        NSScreen.screens.first { metrics($0).hasNotch } ?? NSScreen.main
+    }
+
+    static func metrics(_ screen: NSScreen) -> Metrics {
+        let inset = screen.frame.maxY - screen.visibleFrame.maxY
+        let menuBarHeight = inset > 1 ? inset : 24
+        if #available(macOS 12.0, *) {
+            let left = screen.auxiliaryTopLeftArea?.width ?? 0
+            let right = screen.auxiliaryTopRightArea?.width ?? 0
+            if left > 0, right > 0 {
+                let notch = screen.frame.width - left - right
+                return Metrics(menuBarHeight: menuBarHeight, notchWidth: max(notch, 160), hasNotch: true)
+            }
+        }
+        if screen.safeAreaInsets.top > 0 {
+            return Metrics(menuBarHeight: menuBarHeight, notchWidth: 200, hasNotch: true)
+        }
+        return Metrics(menuBarHeight: menuBarHeight, notchWidth: 0, hasNotch: false)
+    }
+
+    static func panelFrame(screen: NSScreen, expanded: Bool, meterCount: Int, hasHeadline: Bool) -> CGRect {
+        let metrics = metrics(screen)
+        let width: CGFloat
         let height: CGFloat
         if expanded {
-            height = 300
-        } else if hasNotch {
-            height = max(screen.safeAreaInsets.top + 10, 40)
+            width = 340
+            height = 220
+        } else if metrics.hasNotch {
+            let needed: CGFloat = hasHeadline ? 220 : CGFloat(max(meterCount, 1)) * 78 + 20
+            width = min(max(metrics.notchWidth, needed), metrics.notchWidth + 64)
+            height = metrics.menuBarHeight
         } else {
-            height = 36
+            width = hasHeadline ? 240 : CGFloat(max(meterCount, 1)) * 78 + 20
+            height = metrics.menuBarHeight
         }
 
-        let x = screen.frame.midX - width / 2
-        let y = hasNotch
-            ? screen.frame.maxY - height
-            : screen.visibleFrame.maxY - height - 6
-        return CGRect(x: x, y: y, width: width, height: height)
+        return CGRect(
+            x: screen.frame.midX - width / 2,
+            y: screen.frame.maxY - height,
+            width: width,
+            height: height)
     }
 }

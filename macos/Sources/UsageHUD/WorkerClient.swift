@@ -14,14 +14,16 @@ struct UsageMeter: Decodable {
     var detail: String?
     var resetsAt: String?
     var windows: [UsageWindow]
+    var configured: Bool
 
-    init(percentUsed: Double?, summary: String, freshness: String, detail: String?, resetsAt: String?, windows: [UsageWindow]) {
+    init(percentUsed: Double?, summary: String, freshness: String, detail: String?, resetsAt: String?, windows: [UsageWindow], configured: Bool = true) {
         self.percentUsed = percentUsed
         self.summary = summary
         self.freshness = freshness
         self.detail = detail
         self.resetsAt = resetsAt
         self.windows = windows
+        self.configured = configured
     }
 
     init(from decoder: Decoder) throws {
@@ -32,10 +34,11 @@ struct UsageMeter: Decodable {
         detail = try container.decodeIfPresent(String.self, forKey: .detail)
         resetsAt = try container.decodeIfPresent(String.self, forKey: .resetsAt)
         windows = try container.decodeIfPresent([UsageWindow].self, forKey: .windows) ?? []
+        configured = try container.decodeIfPresent(Bool.self, forKey: .configured) ?? (summary != "Sign in")
     }
 
     private enum CodingKeys: String, CodingKey {
-        case percentUsed, summary, freshness, detail, resetsAt, windows
+        case percentUsed, summary, freshness, detail, resetsAt, windows, configured
     }
 
     private static func label(_ container: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, names: [String]) -> String {
@@ -86,6 +89,30 @@ struct Snapshot: Decodable {
     var claude: UsageMeter
     var agents: [AgentCard]
     var headline: String?
+    var showAgents: Bool
+
+    init(cursor: UsageMeter, copilot: UsageMeter, claude: UsageMeter, agents: [AgentCard], headline: String?, showAgents: Bool) {
+        self.cursor = cursor
+        self.copilot = copilot
+        self.claude = claude
+        self.agents = agents
+        self.headline = headline
+        self.showAgents = showAgents
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try container.decode(UsageMeter.self, forKey: .cursor)
+        copilot = try container.decode(UsageMeter.self, forKey: .copilot)
+        claude = try container.decode(UsageMeter.self, forKey: .claude)
+        agents = try container.decodeIfPresent([AgentCard].self, forKey: .agents) ?? []
+        headline = try container.decodeIfPresent(String.self, forKey: .headline)
+        showAgents = try container.decodeIfPresent(Bool.self, forKey: .showAgents) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, copilot, claude, agents, headline, showAgents
+    }
 }
 
 struct AuthStatus: Decodable {
@@ -101,12 +128,14 @@ struct AuthStatus: Decodable {
 }
 
 final class WorkerClient: ObservableObject {
+    @Published private(set) var ready = false
     @Published private(set) var snapshot = Snapshot(
-        cursor: UsageMeter(percentUsed: nil, summary: "…", freshness: "Error", detail: nil, resetsAt: nil, windows: []),
-        copilot: UsageMeter(percentUsed: nil, summary: "…", freshness: "Error", detail: nil, resetsAt: nil, windows: []),
-        claude: UsageMeter(percentUsed: nil, summary: "…", freshness: "Error", detail: nil, resetsAt: nil, windows: []),
+        cursor: UsageMeter(percentUsed: nil, summary: "…", freshness: "Error", detail: nil, resetsAt: nil, windows: [], configured: false),
+        copilot: UsageMeter(percentUsed: nil, summary: "…", freshness: "Error", detail: nil, resetsAt: nil, windows: [], configured: false),
+        claude: UsageMeter(percentUsed: nil, summary: "…", freshness: "Error", detail: nil, resetsAt: nil, windows: [], configured: false),
         agents: [],
-        headline: nil)
+        headline: nil,
+        showAgents: false)
     @Published private(set) var status: AuthStatus?
     @Published private(set) var lastError: String?
     private var process: Process?
@@ -133,6 +162,7 @@ final class WorkerClient: ObservableObject {
         switch get("/snapshot", base: baseURL) as Result<Snapshot, Error> {
         case .success(let next):
             snapshot = next
+            ready = true
             lastError = nil
         case .failure(let error):
             lastError = "Could not read the usage snapshot. \(error.localizedDescription)"

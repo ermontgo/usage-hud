@@ -16,21 +16,15 @@ enum Main {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var shared: AppDelegate?
 
-    private var statusItem: NSStatusItem!
     private var panel: NotchPanel!
     private var settings: SettingsWindow?
     private let client = WorkerClient()
     private var timer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.title = "HUD"
-        let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Settings", action: #selector(showSettings), keyEquivalent: ","))
-        menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"))
-        statusItem.menu = menu
-
         panel = NotchPanel(client: client)
+        panel.onSettings = { [weak self] in self?.showSettings() }
+        panel.onQuit = { [weak self] in self?.quit() }
         panel.orderFrontRegardless()
 
         client.start()

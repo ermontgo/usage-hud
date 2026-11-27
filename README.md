@@ -15,10 +15,10 @@ Phase 1 is the Mac notch capsule. Phase 2 is the Windows 11 widget. Both read th
 
 macOS has no public Dynamic Island API. Usage HUD draws its own capsule.
 
-- On a notched display the capsule sits on the notch.
-- On a display without a notch it floats centered just under the menu bar.
-- Hover or click expands it. A finished agent expands it on its own.
-- The menu-bar HUD item is only Settings and Quit. The app does not take a Dock icon.
+- On a notched display the resting capsule stays inside the menu bar, centered on the notch. It does not cover the desktop underneath.
+- On a display without a notch it sits in the menu bar, centered.
+- Hover expands it downward. Click pins it open. Right-click, or the buttons on the expanded capsule, opens Settings and Quit. There is no separate menu-bar icon.
+- Only sources you have set up appear. Cursor appears after its browser sign-in, Copilot after a GitHub token or `gh auth token`, Claude after a Claude Code session, and agents after a Cursor API key.
 
 Build the app on a Mac with Xcode's command-line tools and the .NET 10 SDK:
 
@@ -55,7 +55,7 @@ Windows uses the official Widgets board, the one opened from the taskbar. It is 
 
 Build `src/Hud.Windows/Hud.Windows.csproj` on Windows 11 with the Windows App SDK workload, then install the MSIX package. This Linux tree cannot compile that project.
 
-Pin **Usage HUD** from the widget picker. The small card shows the three percents and the running count. The medium card adds the agent list. The card is an Adaptive Card, which is the surface that host accepts. A finished agent leads the card with "Done" until the next refresh.
+Pin **Usage HUD** from the widget picker. The card shows only the sources that are set up. The medium size adds the agent list when an API key is saved. The card is an Adaptive Card, which is the surface that host accepts. A finished agent leads the card with "Done" until the next refresh.
 
 Click **Settings** on the card. That opens the WinUI 3 window, which uses Mica, the system theme, and Segoe. Sign-in is the same Cursor browser approval, the same API key, and the same GitHub token. On Windows those secrets go in PasswordVault. Claude's credential file is `%USERPROFILE%\.claude\.credentials.json`. The Windows package does not use the Mac worker.
 

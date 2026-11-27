@@ -24,6 +24,7 @@ public static class AdaptiveCardBuilder
                 {
                   "type": "Column",
                   "width": "stretch",
+                  "$when": "${cursorOn}",
                   "items": [
                     { "type": "TextBlock", "text": "Cursor", "isSubtle": true, "size": "Small" },
                     { "type": "TextBlock", "text": "${cursor}", "weight": "Bolder" }
@@ -32,6 +33,7 @@ public static class AdaptiveCardBuilder
                 {
                   "type": "Column",
                   "width": "stretch",
+                  "$when": "${copilotOn}",
                   "items": [
                     { "type": "TextBlock", "text": "Copilot", "isSubtle": true, "size": "Small" },
                     { "type": "TextBlock", "text": "${copilot}", "weight": "Bolder" }
@@ -40,6 +42,7 @@ public static class AdaptiveCardBuilder
                 {
                   "type": "Column",
                   "width": "stretch",
+                  "$when": "${claudeOn}",
                   "items": [
                     { "type": "TextBlock", "text": "Claude", "isSubtle": true, "size": "Small" },
                     { "type": "TextBlock", "text": "${claude}", "weight": "Bolder" }
@@ -49,14 +52,21 @@ public static class AdaptiveCardBuilder
             },
             {
               "type": "TextBlock",
+              "$when": "${agentsOn}",
               "text": "${agentsSummary}",
               "spacing": "Small"
             },
             {
               "type": "Container",
-              "$when": "${$host.widgetSize == \"medium\"}",
+              "$when": "${agentsOn}",
               "items": [
-                { "type": "TextBlock", "text": "${agentLines}", "wrap": true }
+                {
+                  "type": "Container",
+                  "$when": "${$host.widgetSize == \"medium\"}",
+                  "items": [
+                    { "type": "TextBlock", "text": "${agentLines}", "wrap": true }
+                  ]
+                }
               ]
             }
           ],
@@ -68,18 +78,25 @@ public static class AdaptiveCardBuilder
 
     public static string Data(Snapshot snapshot, DateTimeOffset now)
     {
-        var payload = new Dictionary<string, string>
+        var payload = new
         {
-            ["headline"] = snapshot.Headline ?? "Usage HUD",
-            ["cursor"] = snapshot.Cursor.Summary,
-            ["copilot"] = snapshot.Copilot.Summary,
-            ["claude"] = snapshot.Claude.Summary,
-            ["agentsSummary"] = AgentsSummary(snapshot),
-            ["agentLines"] = AgentLines(snapshot, now)
+            headline = snapshot.Headline ?? (AnyConfigured(snapshot) ? "Usage HUD" : "Set up Usage HUD"),
+            cursor = snapshot.Cursor.Summary,
+            copilot = snapshot.Copilot.Summary,
+            claude = snapshot.Claude.Summary,
+            cursorOn = snapshot.Cursor.Configured,
+            copilotOn = snapshot.Copilot.Configured,
+            claudeOn = snapshot.Claude.Configured,
+            agentsOn = snapshot.ShowAgents,
+            agentsSummary = AgentsSummary(snapshot),
+            agentLines = AgentLines(snapshot, now)
         };
 
         return JsonSerializer.Serialize(payload);
     }
+
+    private static bool AnyConfigured(Snapshot snapshot) =>
+        snapshot.Cursor.Configured || snapshot.Copilot.Configured || snapshot.Claude.Configured || snapshot.ShowAgents;
 
     public static string AgentsSummary(Snapshot snapshot)
     {

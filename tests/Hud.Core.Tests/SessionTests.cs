@@ -88,6 +88,32 @@ public class SessionTests
     }
 
     [Fact]
+    public async Task Cursor_summary_fills_in_when_period_usage_has_no_plan()
+    {
+        var secrets = new MemorySecretStore();
+        var header = Pkce.Base64Url(Encoding.UTF8.GetBytes("""{"alg":"none"}"""));
+        var payload = Pkce.Base64Url(Encoding.UTF8.GetBytes("""{"sub":"auth0|user_123","exp":1893456000}"""));
+        await secrets.SetAsync(SecretNames.CursorAccess, $"{header}.{payload}.sig", CancellationToken.None);
+        await secrets.SetAsync(SecretNames.CursorRefresh, "refresh-token", CancellationToken.None);
+        var handler = new ScriptHandler { PeriodUsage = """{"enabled":true}""" };
+        var session = new HudSession(
+            new HttpClient(handler),
+            secrets,
+            new MemoryTextFiles(new Dictionary<string, string>()),
+            new RecordingCommands(),
+            Path.GetTempPath(),
+            now: () => DateTimeOffset.Parse("2026-11-27T12:00:00Z"));
+
+        await session.CollectAsync(CancellationToken.None, force: true);
+        Assert.Equal("40%", session.Current.Cursor.Summary);
+        Assert.True(session.Current.Cursor.Configured);
+        Assert.False(session.Current.Copilot.Configured);
+        Assert.False(session.Current.Claude.Configured);
+        Assert.False(session.Current.ShowAgents);
+        Assert.Contains(handler.Requests, request => request.Contains("usage-summary"));
+    }
+
+    [Fact]
     public async Task Local_api_rejects_a_missing_token_and_returns_the_snapshot()
     {
         var session = new HudSession(
@@ -147,6 +173,7 @@ public class SessionTests
     {
         public List<string> Requests { get; } = new();
         public string Agents { get; set; } = "ACTIVE";
+        public string PeriodUsage { get; set; } = """{"billingCycleEnd":"1771077734000","planUsage":{"totalPercentUsed":15.48}}""";
         public bool RequireRefreshedCursor { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -166,7 +193,12 @@ public class SessionTests
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
                 }
 
-                return Task.FromResult(Json(200, """{"billingCycleEnd":"1771077734000","planUsage":{"totalPercentUsed":15.48}}"""));
+                return Task.FromResult(Json(200, PeriodUsage));
+            }
+
+            if (url.Contains("usage-summary"))
+            {
+                return Task.FromResult(Json(200, """{"individualUsage":{"plan":{"includedSpend":8000,"limit":20000}}}"""));
             }
 
             if (url.EndsWith("/user", StringComparison.Ordinal))

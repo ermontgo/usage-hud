@@ -174,8 +174,8 @@ public sealed class HudSession : IAsyncDisposable
             var claude = await ReadClaudeAsync(now, force, cancellationToken);
             var agents = await ReadAgentsAsync(now, force, cancellationToken);
             var previous = _snapshot.Agents;
-            _attention = AgentAttention.Next(previous, agents, now, _attention);
-            _snapshot = new Snapshot(now, cursor, copilot, claude, agents, _attention.Visible(now));
+            _attention = AgentAttention.Next(previous, agents.Cards, now, _attention);
+            _snapshot = new Snapshot(now, cursor, copilot, claude, agents.Cards, _attention.Visible(now), agents.Configured);
         }
         finally
         {
@@ -223,7 +223,7 @@ public sealed class HudSession : IAsyncDisposable
         var refresh = await _secrets.GetAsync(SecretNames.CursorRefresh, cancellationToken);
         if (string.IsNullOrWhiteSpace(refresh))
         {
-            return UsageMeter.Missing("Sign in");
+            return UsageMeter.Unconfigured();
         }
 
         if (Jwt.NeedsRefresh(access, now) || string.IsNullOrWhiteSpace(access))
@@ -266,7 +266,7 @@ public sealed class HudSession : IAsyncDisposable
             }
 
             _usageFetchedAt = now;
-            return CursorUsage.Parse(body);
+            return await CursorMeterAsync(access, body, cancellationToken);
         }
         catch (HttpRequestException exception)
         {
@@ -290,7 +290,57 @@ public sealed class HudSession : IAsyncDisposable
         }
 
         _usageFetchedAt = _now();
-        return CursorUsage.Parse(body);
+        return await CursorMeterAsync(access, body, cancellationToken);
+    }
+
+    private async Task<UsageMeter> CursorMeterAsync(string access, string body, CancellationToken cancellationToken)
+    {
+        UsageMeter meter;
+        try
+        {
+            meter = CursorUsage.Parse(body);
+        }
+        catch (JsonException)
+        {
+            meter = UsageMeter.Missing("Unavailable", "Cursor returned an unreadable usage response.");
+        }
+
+        if (meter.Freshness == Freshness.Live)
+        {
+            return meter;
+        }
+
+        var summary = await ReadCursorSummaryAsync(access, cancellationToken);
+        return summary ?? meter;
+    }
+
+    private async Task<UsageMeter?> ReadCursorSummaryAsync(string access, CancellationToken cancellationToken)
+    {
+        var cookie = CursorUsage.SessionCookie(access);
+        if (cookie is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, CursorUsage.SummaryUrl);
+            request.Headers.TryAddWithoutValidation("Cookie", cookie);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var meter = CursorUsage.Parse(body);
+            return meter.Freshness == Freshness.Live ? meter : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private async Task<string?> RefreshCursorAsync(string refresh, CancellationToken cancellationToken)
@@ -330,7 +380,7 @@ public sealed class HudSession : IAsyncDisposable
 
         if (string.IsNullOrWhiteSpace(token))
         {
-            return UsageMeter.Missing("Sign in");
+            return UsageMeter.Unconfigured();
         }
 
         try
@@ -474,18 +524,18 @@ public sealed class HudSession : IAsyncDisposable
         }
     }
 
-    private async Task<IReadOnlyList<AgentCard>> ReadAgentsAsync(DateTimeOffset now, bool force, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<AgentCard> Cards, bool Configured)> ReadAgentsAsync(DateTimeOffset now, bool force, CancellationToken cancellationToken)
     {
         var interval = _snapshot.RunningCount > 0 ? PollSchedule.AgentsActive : PollSchedule.AgentsIdle;
         if (!force && now - _agentsFetchedAt < interval)
         {
-            return _snapshot.Agents;
+            return (_snapshot.Agents, _snapshot.ShowAgents);
         }
 
         var apiKey = await _secrets.GetAsync(SecretNames.CursorApiKey, cancellationToken);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            return Array.Empty<AgentCard>();
+            return (Array.Empty<AgentCard>(), false);
         }
 
         try
@@ -497,15 +547,15 @@ public sealed class HudSession : IAsyncDisposable
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                return _snapshot.Agents;
+                return (_snapshot.Agents, true);
             }
 
             _agentsFetchedAt = now;
-            return AgentClassifier.Classify(body, now);
+            return (AgentClassifier.Classify(body, now), true);
         }
         catch (Exception)
         {
-            return _snapshot.Agents;
+            return (_snapshot.Agents, true);
         }
     }
 
