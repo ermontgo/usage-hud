@@ -1,0 +1,13 @@
+{
+  "definitions": [
+    {
+      "id": "UsageHud",
+      "displayName": "Usage HUD",
+      "description": "Cursor, Copilot, and Claude usage, plus cloud agents that are running or recently finished.",
+      "allowMultiple": false,
+      "capabilities": {
+        "size": ["small", "medium"]
+      }
+    }
+  ]
+}
