@@ -103,6 +103,13 @@ struct NotchRoot: View {
                     .foregroundStyle(.white.opacity(0.85))
             }
             if expanded {
+                ForEach([("Cursor", snapshot.cursor), ("Copilot", snapshot.copilot), ("Claude", snapshot.claude)], id: \.0) { item in
+                    if let detail = item.1.detail, !detail.isEmpty {
+                        Text("\(item.0): \(detail)")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                }
                 if !snapshot.claude.windows.isEmpty {
                     ForEach(snapshot.claude.windows, id: \.name) { window in
                         Text("\(window.name) \(Int(window.percentUsed.rounded()))%")

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Hud.Core;
 
@@ -7,7 +6,7 @@ namespace Hud.Worker;
 
 public sealed class LocalApi : IAsyncDisposable
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = HudJson.Options;
     private readonly HudSession _session;
     private readonly string _token;
     private readonly HttpListener _listener = new();

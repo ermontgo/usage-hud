@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Hud.Core;
 
 namespace Hud.Core.Tests;
@@ -179,5 +180,23 @@ public class ParserTests
         Assert.Contains("Running", data);
         Assert.Contains("Billing", data);
         Assert.Contains("3m", data);
+    }
+
+    [Fact]
+    public void Snapshot_json_uses_status_names_the_mac_app_can_read()
+    {
+        var now = DateTimeOffset.Parse("2026-11-27T12:00:00Z");
+        var snapshot = new Snapshot(
+            now,
+            new UsageMeter(46, "46%", Freshness.Live, null, null, Array.Empty<UsageWindow>()),
+            UsageMeter.Missing("Sign in"),
+            UsageMeter.Missing("Sign in"),
+            new[] { new AgentCard("run", "Billing", AgentState.Running, now, null) },
+            null);
+
+        var json = JsonSerializer.Serialize(snapshot, HudJson.Options);
+        Assert.Contains("\"freshness\":\"Live\"", json);
+        Assert.Contains("\"state\":\"Running\"", json);
+        Assert.DoesNotContain("\"freshness\":0", json);
     }
 }

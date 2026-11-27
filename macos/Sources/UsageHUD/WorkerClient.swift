@@ -14,6 +14,39 @@ struct UsageMeter: Decodable {
     var detail: String?
     var resetsAt: String?
     var windows: [UsageWindow]
+
+    init(percentUsed: Double?, summary: String, freshness: String, detail: String?, resetsAt: String?, windows: [UsageWindow]) {
+        self.percentUsed = percentUsed
+        self.summary = summary
+        self.freshness = freshness
+        self.detail = detail
+        self.resetsAt = resetsAt
+        self.windows = windows
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        percentUsed = try container.decodeIfPresent(Double.self, forKey: .percentUsed)
+        summary = try container.decodeIfPresent(String.self, forKey: .summary) ?? "…"
+        freshness = Self.label(container, .freshness, names: ["Live", "Cached", "Stale", "Error"])
+        detail = try container.decodeIfPresent(String.self, forKey: .detail)
+        resetsAt = try container.decodeIfPresent(String.self, forKey: .resetsAt)
+        windows = try container.decodeIfPresent([UsageWindow].self, forKey: .windows) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case percentUsed, summary, freshness, detail, resetsAt, windows
+    }
+
+    private static func label(_ container: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, names: [String]) -> String {
+        if let text = try? container.decode(String.self, forKey: key) {
+            return text
+        }
+        if let number = try? container.decode(Int.self, forKey: key), names.indices.contains(number) {
+            return names[number]
+        }
+        return "Error"
+    }
 }
 
 struct AgentCard: Decodable, Identifiable {
@@ -22,6 +55,29 @@ struct AgentCard: Decodable, Identifiable {
     var state: String
     var updatedAt: String
     var url: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Agent"
+        state = Self.label(container, .state, names: ["Running", "Completed"])
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
+        url = try container.decodeIfPresent(String.self, forKey: .url)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, state, updatedAt, url
+    }
+
+    private static func label(_ container: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, names: [String]) -> String {
+        if let text = try? container.decode(String.self, forKey: key) {
+            return text
+        }
+        if let number = try? container.decode(Int.self, forKey: key), names.indices.contains(number) {
+            return names[number]
+        }
+        return names[0]
+    }
 }
 
 struct Snapshot: Decodable {
@@ -74,11 +130,14 @@ final class WorkerClient: ObservableObject {
             _ = health()
             return
         }
-        if let next: Snapshot = get("/snapshot", base: baseURL) {
+        switch get("/snapshot", base: baseURL) as Result<Snapshot, Error> {
+        case .success(let next):
             snapshot = next
             lastError = nil
+        case .failure(let error):
+            lastError = "Could not read the usage snapshot. \(error.localizedDescription)"
         }
-        status = get("/status", base: baseURL)
+        status = try? get("/status", base: baseURL).get()
     }
 
     func startCursorLogin() -> URL? {
@@ -115,7 +174,7 @@ final class WorkerClient: ObservableObject {
         guard let baseURL else {
             return false
         }
-        let ok: Health? = get("/health", base: baseURL)
+        let ok = try? (get("/health", base: baseURL) as Result<Health, Error>).get()
         return ok?.ok == true
     }
 
@@ -168,14 +227,16 @@ final class WorkerClient: ObservableObject {
         return try? decoder.decode(EndpointFile.self, from: data)
     }
 
-    private func get<T: Decodable>(_ path: String, base: URL) -> T? {
+    private func get<T: Decodable>(_ path: String, base: URL) -> Result<T, Error> {
         var request = URLRequest(url: endpoint(path, base: base))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 2
-        guard let data = try? send(request) else {
-            return nil
+        do {
+            let data = try send(request)
+            return .success(try decoder.decode(T.self, from: data))
+        } catch {
+            return .failure(error)
         }
-        return try? decoder.decode(T.self, from: data)
     }
 
     private func post<T: Decodable>(_ path: String, base: URL) -> T? {
