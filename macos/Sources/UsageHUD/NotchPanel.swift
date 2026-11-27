@@ -167,7 +167,7 @@ struct NotchRoot: View {
                 }
             }
         }
-        .padding(.horizontal, expanded ? 14 : 0)
+        .padding(.horizontal, expanded ? 14 : 4)
         .padding(.top, expanded ? 12 : 0)
         .padding(.bottom, expanded ? 12 : 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: expanded ? .topLeading : .bottom)
