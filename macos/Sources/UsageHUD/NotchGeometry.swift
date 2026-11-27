@@ -1,12 +1,15 @@
 import AppKit
 
 enum NotchGeometry {
+    /// Visible lip under the camera housing. The housing itself has no pixels,
+    /// so a window that only covers it never appears.
+    static let chin: CGFloat = 22
+
     static func preferredScreen() -> NSScreen? {
         NSScreen.screens.first { notchBand($0) != nil } ?? NSScreen.main
     }
 
-    /// The camera housing, in screen coordinates. The collapsed island uses this
-    /// rectangle itself so it cannot extend into the desktop under the notch.
+    /// The camera housing, in screen coordinates.
     static func notchBand(_ screen: NSScreen) -> CGRect? {
         guard #available(macOS 12.0, *),
               let left = screen.auxiliaryTopLeftArea,
@@ -37,7 +40,11 @@ enum NotchGeometry {
                     width: width,
                     height: height)
             }
-            return notch
+            return CGRect(
+                x: notch.minX,
+                y: notch.minY - chin,
+                width: notch.width,
+                height: notch.height + chin)
         }
 
         let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, 24)

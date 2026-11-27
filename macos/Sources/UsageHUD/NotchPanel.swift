@@ -168,8 +168,9 @@ struct NotchRoot: View {
             }
         }
         .padding(.horizontal, expanded ? 14 : 8)
-        .padding(.vertical, expanded ? 12 : 0)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: expanded ? .topLeading : .center)
+        .padding(.top, expanded ? 12 : 0)
+        .padding(.bottom, expanded ? 12 : 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: expanded ? .topLeading : .bottom)
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: expanded ? 16 : 6, style: .continuous))
         .ignoresSafeArea()
