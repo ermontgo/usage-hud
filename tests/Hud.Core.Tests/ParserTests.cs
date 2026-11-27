@@ -212,6 +212,8 @@ public class ParserTests
         Assert.Contains("$when", template);
         Assert.Contains("\"copilot\":\"Org plan\"", data);
         Assert.Contains("\"headline\":\"Done: Docs\"", data);
+        Assert.Contains("cursorDetailOn", data);
+        Assert.Contains("\"cursorDetailOn\":false", data);
         Assert.Contains("Running", data);
         Assert.Contains("Billing", data);
         Assert.Contains("3m", data);

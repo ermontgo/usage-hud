@@ -9,7 +9,7 @@ Usage HUD is a local companion for the accounts you already use while coding.
 
 Nothing is sent to a server this app operates. Credentials stay in the macOS Keychain or Windows PasswordVault.
 
-Phase 1 is the Mac notch capsule. Phase 2 is the Windows 11 widget. Both read the same `Hud.Core` snapshot.
+The Mac notch capsule and the Windows 11 widget read the same `Hud.Core` snapshot.
 
 ## Mac
 
@@ -67,7 +67,7 @@ That writes `artifacts/UsageHUD-win-x64.msix` and `artifacts/UsageHUD-win-x64.ce
 
 To sign every build with the same certificate, run `./scripts/new-windows-signing-cert.ps1` once. It writes `artifacts/signing/UsageHUD.cer`, `UsageHUD.pfx`, and the base64 secret value. Install the `.cer` once into Trusted Root Certification Authorities and Trusted People. Put the password and the base64 line into the `USAGEHUD_PFX_PASSWORD` and `USAGEHUD_PFX_BASE64` Actions secrets. Until `USAGEHUD_PFX_BASE64` is set, publish signs with `artifacts/signing/UsageHUD.pfx` when that file exists, and otherwise with a new self-signed certificate for that build.
 
-Pin **Usage HUD** from the widget picker. The card shows only the sources that are set up. The medium size adds the agent list when an API key is saved. The card is an Adaptive Card, which is the surface that host accepts. A finished agent leads the card with "Done" until the next refresh.
+After the package is installed, open the Widgets board with Win+W and pin **Usage HUD**. The small card shows only the sources that are set up. The medium card adds each source's detail and the agent list when an API key is saved. **Settings** on the card opens the WinUI window. A finished agent leads the card with "Done" until the next refresh.
 
 Click **Settings** on the card. That opens the WinUI 3 window, which uses Mica, the system theme, and Segoe. Sign-in is the same Cursor browser approval, the same API key, and the same GitHub token. On Windows those secrets go in PasswordVault. Claude's credential file is `%USERPROFILE%\.claude\.credentials.json`. The Windows package does not use the Mac worker.
 

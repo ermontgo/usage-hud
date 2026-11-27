@@ -58,15 +58,12 @@ public static class AdaptiveCardBuilder
             },
             {
               "type": "Container",
-              "$when": "${agentsOn}",
+              "$when": "${$host.widgetSize == \"medium\"}",
               "items": [
-                {
-                  "type": "Container",
-                  "$when": "${$host.widgetSize == \"medium\"}",
-                  "items": [
-                    { "type": "TextBlock", "text": "${agentLines}", "wrap": true }
-                  ]
-                }
+                { "type": "TextBlock", "$when": "${cursorDetailOn}", "text": "${cursorDetail}", "wrap": true, "size": "Small", "isSubtle": true },
+                { "type": "TextBlock", "$when": "${copilotDetailOn}", "text": "${copilotDetail}", "wrap": true, "size": "Small", "isSubtle": true },
+                { "type": "TextBlock", "$when": "${claudeDetailOn}", "text": "${claudeDetail}", "wrap": true, "size": "Small", "isSubtle": true },
+                { "type": "TextBlock", "$when": "${agentsOn}", "text": "${agentLines}", "wrap": true }
               ]
             }
           ],
@@ -87,6 +84,12 @@ public static class AdaptiveCardBuilder
             cursorOn = snapshot.Cursor.Configured,
             copilotOn = snapshot.Copilot.Configured,
             claudeOn = snapshot.Claude.Configured,
+            cursorDetail = Detail(snapshot.Cursor),
+            copilotDetail = Detail(snapshot.Copilot),
+            claudeDetail = Detail(snapshot.Claude),
+            cursorDetailOn = HasDetail(snapshot.Cursor),
+            copilotDetailOn = HasDetail(snapshot.Copilot),
+            claudeDetailOn = HasDetail(snapshot.Claude),
             agentsOn = snapshot.ShowAgents,
             agentsSummary = AgentsSummary(snapshot),
             agentLines = AgentLines(snapshot, now)
@@ -94,6 +97,11 @@ public static class AdaptiveCardBuilder
 
         return JsonSerializer.Serialize(payload);
     }
+
+    private static string Detail(UsageMeter meter) => meter.Detail ?? "";
+
+    private static bool HasDetail(UsageMeter meter) =>
+        meter.Configured && !string.IsNullOrWhiteSpace(meter.Detail);
 
     private static bool AnyConfigured(Snapshot snapshot) =>
         snapshot.Cursor.Configured || snapshot.Copilot.Configured || snapshot.Claude.Configured || snapshot.ShowAgents;

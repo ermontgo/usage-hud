@@ -1,7 +1,6 @@
 using Hud.Core;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 
 namespace Hud.Windows;
 
@@ -15,7 +14,11 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(520, 560));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(520, 640));
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Tick += (_, _) => _ = RefreshAsync();
+        timer.Start();
         _ = RefreshAsync();
     }
 
@@ -28,8 +31,8 @@ public sealed partial class SettingsWindow : Window
 
     private async void SaveApiKey(object sender, RoutedEventArgs args)
     {
-        await _session.SetCursorApiKeyAsync(ApiKey.Text, CancellationToken.None);
-        ApiKey.Text = "";
+        await _session.SetCursorApiKeyAsync(ApiKey.Password, CancellationToken.None);
+        ApiKey.Password = "";
         Message.Text = "API key saved in PasswordVault.";
         await RefreshAsync();
     }
@@ -50,8 +53,8 @@ public sealed partial class SettingsWindow : Window
 
     private async void SaveGitHub(object sender, RoutedEventArgs args)
     {
-        await _session.SetGitHubTokenAsync(GitHubToken.Text, CancellationToken.None);
-        GitHubToken.Text = "";
+        await _session.SetGitHubTokenAsync(GitHubToken.Password, CancellationToken.None);
+        GitHubToken.Password = "";
         Message.Text = "GitHub token saved in PasswordVault.";
         await RefreshAsync();
     }
@@ -59,20 +62,59 @@ public sealed partial class SettingsWindow : Window
     private async Task RefreshAsync()
     {
         var status = await _session.StatusAsync(CancellationToken.None);
+        var snapshot = _session.Current;
+        Preview.Text = PreviewText(snapshot);
         CursorStatus.Text = status.CursorSignedIn
-            ? "Cursor session is stored in PasswordVault."
-            : "Cursor is not signed in. The IDE database and web cookies are not read.";
-        var claude = status.Claude switch
+            ? "Signed in. The IDE database and web cookies are not read."
+            : "Not signed in.";
+        if (!string.IsNullOrWhiteSpace(status.CursorLoginError))
+        {
+            CursorStatus.Text += " " + status.CursorLoginError;
+        }
+
+        CopilotStatus.Text = status.CopilotSignedIn ? "Token saved." : "Not signed in.";
+        if (!string.IsNullOrWhiteSpace(status.CopilotUserCode))
+        {
+            CopilotStatus.Text += $" GitHub code {status.CopilotUserCode}.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(status.CopilotError))
+        {
+            CopilotStatus.Text += " " + status.CopilotError;
+        }
+
+        ClaudeStatus.Text = status.Claude switch
         {
             "ok" => "Claude Code session found.",
             "expired" => "Claude Code session expired. Open Claude Code.",
-            "api-key" => "Claude is an API key login, so there is no plan window.",
+            "api-key" => "This login is an API key, so there is no plan window.",
             _ => "Claude Code is not signed in."
         };
-        CopilotStatus.Text = (status.CopilotSignedIn ? "Copilot token saved. " : "Copilot is not signed in. ") + claude;
-        if (!string.IsNullOrWhiteSpace(status.CursorLoginError))
+    }
+
+    private static string PreviewText(Snapshot snapshot)
+    {
+        var parts = new List<string>();
+        if (snapshot.Cursor.Configured)
         {
-            Message.Text = status.CursorLoginError;
+            parts.Add($"Cursor {snapshot.Cursor.Summary}");
         }
+
+        if (snapshot.Copilot.Configured)
+        {
+            parts.Add($"Copilot {snapshot.Copilot.Summary}");
+        }
+
+        if (snapshot.Claude.Configured)
+        {
+            parts.Add($"Claude {snapshot.Claude.Summary}");
+        }
+
+        if (snapshot.ShowAgents)
+        {
+            parts.Add(snapshot.RunningCount == 1 ? "1 agent running" : $"{snapshot.RunningCount} agents running");
+        }
+
+        return parts.Count == 0 ? "Nothing is set up yet. The widget shows a source after you connect it." : string.Join(" · ", parts);
     }
 }

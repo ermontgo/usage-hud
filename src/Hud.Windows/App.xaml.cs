@@ -6,6 +6,7 @@ namespace Hud.Windows;
 public partial class App : Application
 {
     private readonly SettingsWindow _settings;
+    private readonly WidgetProvider _widgets = new();
     private readonly bool _startHidden;
 
     public App(bool startHidden)
@@ -31,7 +32,6 @@ public partial class App : Application
                 _settings.Activate();
             });
         };
-        _ = Task.Run(PushLoopAsync);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -40,23 +40,23 @@ public partial class App : Application
         {
             _settings.Activate();
         }
+
+        var timer = _settings.DispatcherQueue.CreateTimer();
+        timer.Interval = PollSchedule.AgentsActive;
+        timer.Tick += (_, _) => PushWidgets();
+        timer.Start();
+        PushWidgets();
     }
 
-    private async Task PushLoopAsync()
+    private void PushWidgets()
     {
-        var provider = new WidgetProvider();
-        while (true)
+        try
         {
-            try
-            {
-                provider.PushAll();
-            }
-            catch (Exception)
-            {
-                // The Widgets host is not attached in a plain settings launch.
-            }
-
-            await Task.Delay(PollSchedule.AgentsActive);
+            _widgets.PushAll();
+        }
+        catch (Exception)
+        {
+            // The Widgets host is not attached in a plain settings launch.
         }
     }
 }
