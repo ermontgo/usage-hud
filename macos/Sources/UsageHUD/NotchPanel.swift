@@ -167,7 +167,7 @@ struct NotchRoot: View {
                 }
             }
         }
-        .padding(.horizontal, expanded ? 14 : 8)
+        .padding(.horizontal, expanded ? 14 : 0)
         .padding(.top, expanded ? 12 : 0)
         .padding(.bottom, expanded ? 12 : 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: expanded ? .topLeading : .bottom)
@@ -177,33 +177,57 @@ struct NotchRoot: View {
     }
 
     private var collapsedBody: some View {
-        HStack(spacing: 8) {
-            if snapshot.configuredMeters.isEmpty && !snapshot.showAgents {
+        Group {
+            if readouts.isEmpty {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
                     .onTapGesture(perform: onSettings)
             } else {
-                if snapshot.headline != nil {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                ForEach(snapshot.configuredMeters) { meter in
-                    HStack(spacing: 3) {
-                        SourceIcon(title: meter.title)
-                        Text(meter.meter.summary)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(meter.meter.freshness == "Stale" ? Color.orange : Color.white)
-                            .lineLimit(1)
+                HStack(spacing: 0) {
+                    ForEach(Array(readouts.enumerated()), id: \.element.id) { index, readout in
+                        if index > 0 {
+                            Spacer(minLength: 0)
+                        }
+                        readoutView(readout)
                     }
                 }
-                if snapshot.showAgents {
-                    AgentIcon(running: runningAgents)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onTapGesture(perform: onPin)
             }
         }
-        .onTapGesture(perform: onPin)
+    }
+
+    private var readouts: [Readout] {
+        var items: [Readout] = []
+        if snapshot.headline != nil {
+            items.append(.done)
+        }
+        items.append(contentsOf: snapshot.configuredMeters.map(Readout.meter))
+        if snapshot.showAgents {
+            items.append(.agents(runningAgents))
+        }
+        return items
+    }
+
+    private func readoutView(_ readout: Readout) -> some View {
+        HStack(spacing: 3) {
+            switch readout {
+            case .done:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+            case .meter(let meter):
+                SourceIcon(title: meter.title)
+                Text(meter.meter.summary)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(meter.meter.freshness == "Stale" ? Color.orange : Color.white)
+                    .lineLimit(1)
+            case .agents(let running):
+                AgentIcon(running: running)
+            }
+        }
     }
 
     private var expandedBody: some View {
@@ -268,39 +292,35 @@ struct NotchRoot: View {
     }
 }
 
+private enum Readout: Identifiable {
+    case done
+    case meter(NamedMeter)
+    case agents(Int)
+
+    var id: String {
+        switch self {
+        case .done:
+            "done"
+        case .meter(let meter):
+            meter.id
+        case .agents:
+            "agents"
+        }
+    }
+}
+
 private struct SourceIcon: View {
     var title: String
 
     var body: some View {
-        Group {
-            switch title {
-            case "Cursor":
-                CursorMark()
-            case "Copilot":
-                Image(systemName: "person.2.fill")
-            default:
-                Image(systemName: "sparkle")
-            }
+        let logo: BrandLogo = switch title {
+        case "Cursor": .cursor
+        case "Copilot": .copilot
+        default: .claude
         }
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(width: 12, height: 12)
-    }
-}
-
-private struct CursorMark: View {
-    var body: some View {
-        Path { path in
-            path.move(to: CGPoint(x: 1, y: 1))
-            path.addLine(to: CGPoint(x: 1, y: 10))
-            path.addLine(to: CGPoint(x: 4.2, y: 7.4))
-            path.addLine(to: CGPoint(x: 7.2, y: 11))
-            path.addLine(to: CGPoint(x: 9, y: 9.8))
-            path.addLine(to: CGPoint(x: 6, y: 6.2))
-            path.addLine(to: CGPoint(x: 9.4, y: 6))
-            path.closeSubpath()
-        }
-        .fill(Color.white)
+        BrandMark(data: logo.path)
+            .fill(logo.color)
+            .frame(width: 13, height: 13)
     }
 }
 
