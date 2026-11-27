@@ -20,7 +20,7 @@ macOS has no public Dynamic Island API. Usage HUD draws its own capsule.
 - Hover or click expands it. A finished agent expands it on its own.
 - The menu-bar HUD item is only Settings and Quit. The app does not take a Dock icon.
 
-Build the app on a Mac with Xcode's command-line tools and the .NET 8 SDK:
+Build the app on a Mac with Xcode's command-line tools and the .NET 10 SDK:
 
 ```bash
 dotnet publish src/Hud.Worker/Hud.Worker.csproj -c Release -o "macos/Usage HUD.app/Contents/MacOS"
@@ -63,7 +63,7 @@ The widget provider's class id is `B7C2A1E4-5F30-4C1A-9D2E-8A6F0C3B71D4`. The Wi
 
 ## Tests
 
-From the repo root, with the .NET 8 SDK:
+From the repo root, with the .NET 10 SDK:
 
 ```bash
 dotnet test tests/Hud.Core.Tests/Hud.Core.Tests.csproj
