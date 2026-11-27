@@ -21,14 +21,17 @@ macOS has no public Dynamic Island API. Usage HUD draws its own capsule.
 - Hover expands it downward. Click pins it open. Right-click, or the buttons on the expanded capsule, opens Settings and Quit. There is no separate menu-bar icon.
 - Only sources you have set up appear. Cursor appears after its browser sign-in, Copilot after a GitHub token or `gh auth token`, Claude after a Claude Code session, and agents after a Cursor API key.
 
-Build the app on a Mac with Xcode's command-line tools and the .NET 10 SDK:
+A push to `main` runs the tests and publishes downloadable artifacts from GitHub Actions. A `v*` tag also attaches those files to a GitHub Release.
+
+On a Mac, with Xcode's command-line tools and the .NET 10 SDK:
 
 ```bash
-dotnet publish src/Hud.Worker/Hud.Worker.csproj -c Release -o "macos/Usage HUD.app/Contents/MacOS"
-cd macos && make app
+./scripts/publish-macos.sh
 ```
 
-`make app` compiles the Swift shell into `macos/Usage HUD.app`. Publish the worker before `make app` if you want the binary copied into place first; `make` does not delete sibling files. The shell looks for `Hud.Worker` next to itself, or the path in `USAGEHUD_WORKER`.
+That writes `artifacts/UsageHUD-osx-arm64.zip` or `artifacts/UsageHUD-osx-x64.zip`, a self-contained `Usage HUD.app`. Pass both runtime names to build both. The shell looks for `Hud.Worker` next to itself, or the path in `USAGEHUD_WORKER`.
+
+`cd macos && make app` still compiles only the Swift shell into `macos/Usage HUD.app`.
 
 The worker listens on `127.0.0.1` and writes `~/Library/Application Support/UsageHUD/worker.json` with the port and a bearer token. That file is readable only by your user.
 
@@ -54,7 +57,13 @@ Usage is read about once a minute. Claude is read at most every two minutes. Age
 
 Windows uses the official Widgets board, the one opened from the taskbar. It is not a taskbar-gap overlay.
 
-Build `src/Hud.Windows/Hud.Windows.csproj` on Windows 11 with the Windows App SDK workload, then install the MSIX package. This Linux tree cannot compile that project.
+On Windows 11, with the .NET 10 SDK:
+
+```powershell
+./scripts/publish-windows.ps1
+```
+
+That writes `artifacts/UsageHUD-win-x64.msix` and `artifacts/UsageHUD-win-x64.cer`. Install the certificate into Trusted People, then install the package. Pass `win-arm64` as well to build that architecture. The script signs each package with a certificate it creates for that build and does not keep the private key. This Linux tree cannot compile the Windows project.
 
 Pin **Usage HUD** from the widget picker. The card shows only the sources that are set up. The medium size adds the agent list when an API key is saved. The card is an Adaptive Card, which is the surface that host accepts. A finished agent leads the card with "Done" until the next refresh.
 
