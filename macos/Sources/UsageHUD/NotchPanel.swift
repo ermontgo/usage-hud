@@ -45,6 +45,7 @@ final class NotchPanel {
             snapshot: client.snapshot,
             ready: false,
             expanded: false,
+            notchVoid: 0,
             onPin: {},
             onSettings: {},
             onQuit: {}))
@@ -81,6 +82,7 @@ final class NotchPanel {
             snapshot: snapshot,
             ready: client.ready,
             expanded: expanded,
+            notchVoid: NotchGeometry.notchBand(screen)?.height ?? 0,
             onPin: { [weak self] in self?.togglePin() },
             onSettings: { [weak self] in self?.onSettings?() },
             onQuit: { [weak self] in self?.onQuit?() })
@@ -153,6 +155,8 @@ struct NotchRoot: View {
     var snapshot: Snapshot
     var ready: Bool
     var expanded: Bool
+    /// Height of the camera housing. Expanded text starts below it; the black frame still fills it.
+    var notchVoid: CGFloat
     var onPin: () -> Void
     var onSettings: () -> Void
     var onQuit: () -> Void
@@ -168,12 +172,16 @@ struct NotchRoot: View {
             }
         }
         .padding(.horizontal, expanded ? 14 : 4)
-        .padding(.top, expanded ? 12 : 0)
+        .padding(.top, expanded ? expandedTop : 0)
         .padding(.bottom, expanded ? 12 : 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: expanded ? .topLeading : .bottom)
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: expanded ? 16 : 6, style: .continuous))
         .ignoresSafeArea()
+    }
+
+    private var expandedTop: CGFloat {
+        notchVoid > 0 ? notchVoid + 4 : 12
     }
 
     private var collapsedBody: some View {

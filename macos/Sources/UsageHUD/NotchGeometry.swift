@@ -33,7 +33,10 @@ enum NotchGeometry {
         if let notch = notchBand(screen) {
             if expanded {
                 let width: CGFloat = 340
-                let height: CGFloat = 220
+                // The top of the frame still fills the housing. The 220 points of
+                // content room start where the housing ends, so text is not drawn
+                // into the part of the screen that has no pixels.
+                let height = 220 + notch.height
                 return CGRect(
                     x: notch.midX - width / 2,
                     y: screen.frame.maxY - height,
