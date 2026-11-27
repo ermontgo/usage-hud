@@ -13,17 +13,33 @@ New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 $rids = if ($args.Count -gt 0) { $args } else { @('win-x64') }
 $project = Join-Path $root 'src\Hud.Windows\Hud.Windows.csproj'
 
-$password = -join ((48..57 + 65..90 + 97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
-$secure = ConvertTo-SecureString -String $password -Force -AsPlainText
-$cert = New-SelfSignedCertificate `
-    -Type Custom `
-    -Subject 'CN=UsageHUD' `
-    -KeyUsage DigitalSignature `
-    -FriendlyName 'Usage HUD' `
-    -CertStoreLocation 'Cert:\CurrentUser\My' `
-    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-$pfx = Join-Path $artifacts 'usagehud.pfx'
-Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $secure | Out-Null
+$storedKey = -not [string]::IsNullOrWhiteSpace($env:USAGEHUD_PFX_BASE64)
+$storedPassword = -not [string]::IsNullOrWhiteSpace($env:USAGEHUD_PFX_PASSWORD)
+if ($storedKey -ne $storedPassword) {
+    throw 'Set both USAGEHUD_PFX_BASE64 and USAGEHUD_PFX_PASSWORD, or neither.'
+}
+
+$pfx = Join-Path ([IO.Path]::GetTempPath()) ("usagehud-{0}.pfx" -f [guid]::NewGuid())
+$ephemeralThumbprint = $null
+if ($storedKey) {
+    [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:USAGEHUD_PFX_BASE64.Trim()))
+    $password = $env:USAGEHUD_PFX_PASSWORD
+    Write-Host 'Signing with the USAGEHUD_PFX_BASE64 certificate.'
+}
+else {
+    $password = -join ((48..57 + 65..90 + 97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
+    $secure = ConvertTo-SecureString -String $password -Force -AsPlainText
+    $created = New-SelfSignedCertificate `
+        -Type Custom `
+        -Subject 'CN=UsageHUD' `
+        -KeyUsage DigitalSignature `
+        -FriendlyName 'Usage HUD' `
+        -CertStoreLocation 'Cert:\CurrentUser\My' `
+        -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+    $ephemeralThumbprint = $created.Thumbprint
+    Export-PfxCertificate -Cert $created -FilePath $pfx -Password $secure | Out-Null
+    Write-Host 'No stored certificate. Signed with a certificate that exists only for this build.'
+}
 
 try {
     foreach ($rid in $rids) {
@@ -57,16 +73,31 @@ try {
         $package = Join-Path $artifacts "UsageHUD-$rid.msix"
         $publicCert = Join-Path $artifacts "UsageHUD-$rid.cer"
         Copy-Item $msix.FullName $package -Force
-        Export-Certificate -Cert $cert -FilePath $publicCert | Out-Null
+        $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $pfx,
+            $password,
+            [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+        [IO.File]::WriteAllBytes($publicCert, $loaded.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
         Write-Host "Wrote artifacts/UsageHUD-$rid.msix"
     }
 }
 finally {
     Remove-Item $pfx -Force -ErrorAction SilentlyContinue
-    Remove-Item -Path "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
+    if ($ephemeralThumbprint) {
+        Remove-Item -Path "Cert:\CurrentUser\My\$ephemeralThumbprint" -Force -ErrorAction SilentlyContinue
+    }
 }
 
+$installNote = if ($storedKey) {
 @'
-Install UsageHUD-win-x64.cer (or the arm64 certificate) into Local Machine\Trusted People, then install the matching .msix.
-The package is signed by CN=UsageHUD, the same publisher as the manifest. The signing key is created for this build and is not kept.
-'@ | Set-Content -Path (Join-Path $artifacts 'Install-Windows.txt') -Encoding utf8
+Install the .cer once into Local Machine\Trusted Root Certification Authorities and Local Machine\Trusted People, then install the matching .msix.
+Later builds signed by this same CN=UsageHUD certificate install as updates.
+'@
+}
+else {
+@'
+This package was signed by a one-build certificate. Install its .cer into Local Machine\Trusted Root Certification Authorities and Local Machine\Trusted People, then install the matching .msix.
+Run scripts/new-windows-signing-cert.ps1 and save the GitHub Actions secrets to reuse one certificate.
+'@
+}
+Set-Content -Path (Join-Path $artifacts 'Install-Windows.txt') -Value $installNote.Trim() -Encoding utf8
