@@ -13,18 +13,30 @@ New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 $rids = if ($args.Count -gt 0) { $args } else { @('win-x64') }
 $project = Join-Path $root 'src\Hud.Windows\Hud.Windows.csproj'
 
-$storedKey = -not [string]::IsNullOrWhiteSpace($env:USAGEHUD_PFX_BASE64)
-$storedPassword = -not [string]::IsNullOrWhiteSpace($env:USAGEHUD_PFX_PASSWORD)
-if ($storedKey -ne $storedPassword) {
-    throw 'Set both USAGEHUD_PFX_BASE64 and USAGEHUD_PFX_PASSWORD, or neither.'
-}
-
+$signingDir = Join-Path $artifacts 'signing'
+$localPfx = Join-Path $signingDir 'UsageHUD.pfx'
+$localPasswordPath = Join-Path $signingDir 'USAGEHUD_PFX_PASSWORD.txt'
 $pfx = Join-Path ([IO.Path]::GetTempPath()) ("usagehud-{0}.pfx" -f [guid]::NewGuid())
 $ephemeralThumbprint = $null
-if ($storedKey) {
+$usingLongLived = $false
+
+if (-not [string]::IsNullOrWhiteSpace($env:USAGEHUD_PFX_BASE64)) {
+    if ([string]::IsNullOrWhiteSpace($env:USAGEHUD_PFX_PASSWORD)) {
+        throw 'USAGEHUD_PFX_BASE64 is set, so USAGEHUD_PFX_PASSWORD is required.'
+    }
     [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:USAGEHUD_PFX_BASE64.Trim()))
     $password = $env:USAGEHUD_PFX_PASSWORD
+    $usingLongLived = $true
     Write-Host 'Signing with the USAGEHUD_PFX_BASE64 certificate.'
+}
+elseif (Test-Path $localPfx) {
+    if (-not (Test-Path $localPasswordPath)) {
+        throw "Found $localPfx but not USAGEHUD_PFX_PASSWORD.txt. Run scripts/new-windows-signing-cert.ps1 again."
+    }
+    Copy-Item $localPfx $pfx
+    $password = (Get-Content $localPasswordPath -Raw).Trim()
+    $usingLongLived = $true
+    Write-Host 'USAGEHUD_PFX_BASE64 is not set. Signing with artifacts/signing/UsageHUD.pfx.'
 }
 else {
     $password = -join ((48..57 + 65..90 + 97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
@@ -32,13 +44,18 @@ else {
     $created = New-SelfSignedCertificate `
         -Type Custom `
         -Subject 'CN=UsageHUD' `
+        -KeyAlgorithm RSA `
+        -KeyLength 2048 `
+        -HashAlgorithm SHA256 `
         -KeyUsage DigitalSignature `
+        -KeyExportPolicy Exportable `
+        -NotAfter (Get-Date).AddYears(5) `
         -FriendlyName 'Usage HUD' `
         -CertStoreLocation 'Cert:\CurrentUser\My' `
         -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
     $ephemeralThumbprint = $created.Thumbprint
     Export-PfxCertificate -Cert $created -FilePath $pfx -Password $secure | Out-Null
-    Write-Host 'No stored certificate. Signed with a certificate that exists only for this build.'
+    Write-Host 'USAGEHUD_PFX_BASE64 is not set. Signed with a new self-signed certificate for this build.'
 }
 
 try {
@@ -88,7 +105,7 @@ finally {
     }
 }
 
-$installNote = if ($storedKey) {
+$installNote = if ($usingLongLived) {
 @'
 Install the .cer once into Local Machine\Trusted Root Certification Authorities and Local Machine\Trusted People, then install the matching .msix.
 Later builds signed by this same CN=UsageHUD certificate install as updates.

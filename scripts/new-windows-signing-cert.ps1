@@ -37,8 +37,10 @@ $cert = New-SelfSignedCertificate `
 $pfxPath = Join-Path $dir 'UsageHUD.pfx'
 $cerPath = Join-Path $dir 'UsageHUD.cer'
 $secretPath = Join-Path $dir 'USAGEHUD_PFX_BASE64.txt'
+$passwordPath = Join-Path $dir 'USAGEHUD_PFX_PASSWORD.txt'
 Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $secure | Out-Null
 Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
+Set-Content -Path $passwordPath -Value $password -Encoding ascii -NoNewline
 $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pfxPath))
 Set-Content -Path $secretPath -Value $encoded -Encoding ascii -NoNewline
 
@@ -64,6 +66,7 @@ $password
   Value: the single line in
   $secretPath
 
-Builds that have both secrets sign with this certificate. Do not commit the pfx, the cer, or the base64 file.
+Until USAGEHUD_PFX_BASE64 is set, publish-windows.ps1 signs with this UsageHUD.pfx.
+After the secret is set, Actions uses the secret instead. Do not commit these files.
 
 "@

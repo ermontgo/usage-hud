@@ -65,7 +65,7 @@ On Windows 11, with the .NET 10 SDK:
 
 That writes `artifacts/UsageHUD-win-x64.msix` and `artifacts/UsageHUD-win-x64.cer`. Pass `win-arm64` as well to build that architecture. This Linux tree cannot compile the Windows project.
 
-To sign every build with the same certificate, run `./scripts/new-windows-signing-cert.ps1` once. It writes `artifacts/signing/UsageHUD.cer`, `UsageHUD.pfx`, and the base64 secret value. Install the `.cer` once into Trusted Root Certification Authorities and Trusted People. Put the password and the base64 line into the `USAGEHUD_PFX_PASSWORD` and `USAGEHUD_PFX_BASE64` Actions secrets. Without those secrets, each build uses a certificate that exists only for that build.
+To sign every build with the same certificate, run `./scripts/new-windows-signing-cert.ps1` once. It writes `artifacts/signing/UsageHUD.cer`, `UsageHUD.pfx`, and the base64 secret value. Install the `.cer` once into Trusted Root Certification Authorities and Trusted People. Put the password and the base64 line into the `USAGEHUD_PFX_PASSWORD` and `USAGEHUD_PFX_BASE64` Actions secrets. Until `USAGEHUD_PFX_BASE64` is set, publish signs with `artifacts/signing/UsageHUD.pfx` when that file exists, and otherwise with a new self-signed certificate for that build.
 
 Pin **Usage HUD** from the widget picker. The card shows only the sources that are set up. The medium size adds the agent list when an API key is saved. The card is an Adaptive Card, which is the surface that host accepts. A finished agent leads the card with "Done" until the next refresh.
 
