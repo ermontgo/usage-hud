@@ -19,16 +19,24 @@ jobs:
 
   macos:
     needs: test
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            rid: osx-arm64
+          - runner: macos-15-intel
+            rid: osx-x64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: ./scripts/publish-macos.sh osx-arm64 osx-x64
+      - run: ./scripts/publish-macos.sh ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:
-          name: UsageHUD-macos
+          name: UsageHUD-macos-${{ matrix.rid }}
           path: artifacts/*.zip
           if-no-files-found: error
 
