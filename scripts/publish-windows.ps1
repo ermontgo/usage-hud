@@ -108,12 +108,21 @@ try {
             finally {
                 $reader.Dispose()
             }
+            $hasDll = $false
+            $hasIcon = $false
+            foreach ($item in $zip.Entries) {
+                if ($item.FullName -like '*Microsoft.Windows.Widgets.dll') { $hasDll = $true }
+                if ($item.FullName -like '*Square44x44Logo.png') { $hasIcon = $true }
+            }
         }
         finally {
             $zip.Dispose()
         }
-        if ($manifestText -notmatch 'com\.microsoft\.windows\.widgets' -or $manifestText -notmatch 'UsageHud') {
+        if ($manifestText -notmatch 'Definition Id="UsageHud"' -or $manifestText -notmatch 'IWidgetProvider') {
             throw "The package manifest does not register the Usage HUD widget."
+        }
+        if (-not $hasDll -or -not $hasIcon) {
+            throw "The package is missing Microsoft.Windows.Widgets.dll or the widget icon."
         }
         $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
             $pfx,

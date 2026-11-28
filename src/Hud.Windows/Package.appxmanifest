@@ -5,9 +5,9 @@
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="rescap">
+  IgnorableNamespaces="uap3 com rescap">
 
-  <Identity Name="UsageHUD" Publisher="CN=UsageHUD" Version="1.0.3.0" />
+  <Identity Name="UsageHUD" Publisher="CN=UsageHUD" Version="1.0.4.0" />
 
   <Properties>
     <DisplayName>Usage HUD</DisplayName>
@@ -42,7 +42,7 @@
           </com:ComServer>
         </com:Extension>
         <uap3:Extension Category="windows.appExtension">
-          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="Usage HUD" Id="UsageHud" PublicFolder="Public">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="Usage HUD" Id="UsageHud">
             <uap3:Properties>
               <WidgetProvider>
                 <ProviderIcons>
@@ -52,7 +52,7 @@
                   <CreateInstance ClassId="B7C2A1E4-5F30-4C1A-9D2E-8A6F0C3B71D4" />
                 </Activation>
                 <Definitions>
-                  <Definition Id="UsageHud" DisplayName="Usage HUD" Description="Cursor, Copilot, and Claude usage, plus cloud agents that are running or recently finished.">
+                  <Definition Id="UsageHud" DisplayName="Usage HUD" Description="Cursor, Copilot, and Claude usage, plus cloud agents that are running or recently finished." AllowMultiple="false">
                     <Capabilities>
                       <Capability>
                         <Size Name="small" />
@@ -62,11 +62,11 @@
                       </Capability>
                     </Capabilities>
                     <ThemeResources>
-                      <Icons>
-                        <Icon Path="Assets\StoreLogo.png" />
+                        <Icons>
+                        <Icon Path="Assets\Square44x44Logo.png" />
                       </Icons>
                       <Screenshots>
-                        <Screenshot Path="Assets\Square150x150Logo.png" DisplayAltText="Usage HUD" />
+                        <Screenshot Path="Assets\Wide310x150Logo.png" DisplayAltText="Usage HUD" />
                       </Screenshots>
                       <DarkMode />
                       <LightMode />
@@ -85,4 +85,28 @@
     <rescap:Capability Name="runFullTrust" />
     <Capability Name="internetClient" />
   </Capabilities>
+
+  <Extensions>
+    <Extension Category="windows.activatableClass.proxyStub">
+      <ProxyStub ClassId="93022121-B6C9-4A22-90DB-763E24FD99E1">
+        <Path>Microsoft.Windows.Widgets.dll</Path>
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetProvider" InterfaceId="5C5774CC-72A0-452D-B9ED-075C0DD25EED" />
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetProvider2" InterfaceId="38C3A963-DD93-479D-9276-04BF84EE1816" />
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetProviderAnalytics" InterfaceId="661985A5-D187-482D-9EEF-6FDA05D21845" />
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetProviderErrors" InterfaceId="90C1B5F0-0D3A-4AC6-ABB7-C97B367B8FCC" />
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetResourceProvider" InterfaceId="DCF328C0-012C-40F5-BB28-3A1C714D027D" />
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetAnnouncementInvokedTarget" InterfaceId="2B62C81E-5947-439E-B213-7C59C13659A7" />
+        <Interface Name="Microsoft.Windows.Widgets.Providers.IWidgetProviderMessage" InterfaceId="EA4DC186-9E24-4B35-A5EF-A9F5DF72D6AC" />
+      </ProxyStub>
+    </Extension>
+    <Extension Category="windows.activatableClass.inProcessServer">
+      <InProcessServer>
+        <Path>Microsoft.Windows.Widgets.dll</Path>
+        <ActivatableClass ActivatableClassId="Microsoft.Windows.Widgets.Providers.WidgetUpdateRequestOptions" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="Microsoft.Windows.Widgets.Providers.WidgetManager" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="Microsoft.Windows.Widgets.Providers.WidgetResourceResponse" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="Microsoft.Windows.Widgets.Notifications.WidgetAnnouncement" ThreadingModel="both" />
+      </InProcessServer>
+    </Extension>
+  </Extensions>
 </Package>

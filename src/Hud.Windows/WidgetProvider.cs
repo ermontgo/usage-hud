@@ -103,11 +103,13 @@ public sealed class WidgetProvider : IWidgetProvider
 internal static class WidgetComServer
 {
     private static uint _cookie;
+    private static WidgetProviderFactory? _factory;
 
     public static void Register()
     {
         var clsid = new Guid(WidgetProvider.Clsid);
-        var hr = Native.CoRegisterClassObject(ref clsid, new WidgetProviderFactory(), 4, 1, out _cookie);
+        _factory = new WidgetProviderFactory();
+        var hr = Native.CoRegisterClassObject(ref clsid, _factory, 4, 1, out _cookie);
         if (hr < 0)
         {
             Marshal.ThrowExceptionForHR(hr);
@@ -139,7 +141,8 @@ internal sealed class WidgetProviderFactory : IClassFactory
         }
 
         var unknown = new Guid("00000000-0000-0000-C000-000000000046");
-        if (riid != unknown && riid != typeof(IWidgetProvider).GUID)
+        var widgetProvider = new Guid("5C5774CC-72A0-452D-B9ED-075C0DD25EED");
+        if (riid != unknown && riid != widgetProvider && riid != typeof(WidgetProvider).GUID)
         {
             return unchecked((int)0x80004002);
         }

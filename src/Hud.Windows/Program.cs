@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Hud.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using WinRT;
@@ -14,6 +16,82 @@ public static class Program
     public static void Main(string[] args)
     {
         StartupLog.Write("launch " + string.Join(' ', args));
+        if (args.Any(arg => string.Equals(arg, "-RegisterProcessAsComServer", StringComparison.OrdinalIgnoreCase)))
+        {
+            RunWidgetServer();
+            return;
+        }
+
+        RunSettings();
+    }
+
+    private static void RunWidgetServer()
+    {
+        try
+        {
+            ComWrappersSupport.InitializeComWrappers();
+            AppHost.EnsureSession();
+            AppHost.ShowSettings = SignalSettings;
+            var server = new Thread(() =>
+            {
+                try
+                {
+                    WidgetComServer.Register();
+                    StartupLog.Write("widget class registered");
+                    var provider = new WidgetProvider();
+                    while (true)
+                    {
+                        Thread.Sleep(PollSchedule.AgentsActive);
+                        try
+                        {
+                            provider.PushAll();
+                        }
+                        catch (Exception exception)
+                        {
+                            StartupLog.Write(exception.ToString());
+                        }
+                    }
+                }
+                catch (Exception exception)
+                {
+                    StartupLog.Write(exception.ToString());
+                }
+            })
+            {
+                IsBackground = false,
+                Name = "Usage HUD widget COM"
+            };
+            server.SetApartmentState(ApartmentState.MTA);
+            server.Start();
+            server.Join();
+        }
+        catch (Exception exception)
+        {
+            StartupLog.Write(exception.ToString());
+        }
+    }
+
+    private static void SignalSettings()
+    {
+        try
+        {
+            using var show = EventWaitHandle.OpenExisting(ShowEventName);
+            show.Set();
+            return;
+        }
+        catch (WaitHandleCannotBeOpenedException)
+        {
+            // The settings process is not running yet.
+        }
+
+        if (!string.IsNullOrWhiteSpace(Environment.ProcessPath))
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true });
+        }
+    }
+
+    private static void RunSettings()
+    {
         using var show = new EventWaitHandle(false, EventResetMode.ManualReset, ShowEventName);
         using var mutex = new Mutex(false, MutexName);
         try
@@ -32,27 +110,6 @@ public static class Program
         try
         {
             ComWrappersSupport.InitializeComWrappers();
-            var registrar = new Thread(() =>
-            {
-                try
-                {
-                    WidgetComServer.Register();
-                    StartupLog.Write("widget class registered");
-                }
-                catch (Exception exception)
-                {
-                    StartupLog.Write(exception.ToString());
-                }
-
-                Thread.Sleep(Timeout.Infinite);
-            })
-            {
-                IsBackground = false,
-                Name = "Usage HUD widget COM"
-            };
-            registrar.SetApartmentState(ApartmentState.MTA);
-            registrar.Start();
-
             Application.Start(context =>
             {
                 var queue = DispatcherQueue.GetForCurrentThread();

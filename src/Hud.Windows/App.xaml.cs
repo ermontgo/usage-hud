@@ -50,17 +50,7 @@ public partial class App : Application
             return _settings;
         }
 
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var session = new HudSession(
-            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
-            new PasswordVaultSecretStore(),
-            new PhysicalTextFiles(),
-            new SystemCommandRunner(),
-            home,
-            Environment.GetEnvironmentVariable("USAGEHUD_GITHUB_CLIENT_ID"),
-            Environment.GetEnvironmentVariable("USAGEHUD_GITHUB_CLIENT_SECRET"));
-        session.Start();
-        AppHost.Session = session;
+        var session = AppHost.EnsureSession();
         _settings = new SettingsWindow(session);
         AppHost.ShowSettings = ShowSettings;
         return _settings;
@@ -115,4 +105,25 @@ public static class AppHost
 {
     public static HudSession? Session { get; set; }
     public static Action? ShowSettings { get; set; }
+
+    public static HudSession EnsureSession()
+    {
+        if (Session is not null)
+        {
+            return Session;
+        }
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var session = new HudSession(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            new PasswordVaultSecretStore(),
+            new PhysicalTextFiles(),
+            new SystemCommandRunner(),
+            home,
+            Environment.GetEnvironmentVariable("USAGEHUD_GITHUB_CLIENT_ID"),
+            Environment.GetEnvironmentVariable("USAGEHUD_GITHUB_CLIENT_SECRET"));
+        session.Start();
+        Session = session;
+        return session;
+    }
 }
