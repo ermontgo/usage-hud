@@ -1,18 +1,55 @@
+using System.Runtime.InteropServices;
 using Hud.Core;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
 namespace Hud.Windows;
 
 public partial class App : Application
 {
-    private readonly SettingsWindow _settings;
-    private readonly WidgetProvider _widgets = new();
-    private readonly bool _startHidden;
+    private readonly DispatcherQueue _queue;
+    private SettingsWindow? _settings;
+    private WidgetProvider? _widgets;
+    private DispatcherQueueTimer? _timer;
 
-    public App(bool startHidden)
+    public App()
     {
-        _startHidden = startHidden;
         InitializeComponent();
+        _queue = DispatcherQueue.GetForCurrentThread();
+        UnhandledException += (_, args) =>
+        {
+            StartupLog.Write(args.Exception.ToString());
+            args.Handled = true;
+        };
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        ShowSettings();
+    }
+
+    public void ShowSettings()
+    {
+        _queue.TryEnqueue(ShowSettingsOnUi);
+    }
+
+    private void ShowSettingsOnUi()
+    {
+        var window = EnsureWindow();
+        window.Activate();
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        _ = Native.ShowWindow(hwnd, 9);
+        _ = Native.SetForegroundWindow(hwnd);
+        EnsureWidgets(window);
+    }
+
+    private SettingsWindow EnsureWindow()
+    {
+        if (_settings is not null)
+        {
+            return _settings;
+        }
+
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var session = new HudSession(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
@@ -25,26 +62,30 @@ public partial class App : Application
         session.Start();
         AppHost.Session = session;
         _settings = new SettingsWindow(session);
-        AppHost.ShowSettings = () =>
-        {
-            _settings.DispatcherQueue.TryEnqueue(() =>
-            {
-                _settings.Activate();
-            });
-        };
+        AppHost.ShowSettings = ShowSettings;
+        return _settings;
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    private void EnsureWidgets(SettingsWindow window)
     {
-        if (!_startHidden)
+        if (_timer is not null)
         {
-            _settings.Activate();
+            return;
         }
 
-        var timer = _settings.DispatcherQueue.CreateTimer();
-        timer.Interval = PollSchedule.AgentsActive;
-        timer.Tick += (_, _) => PushWidgets();
-        timer.Start();
+        try
+        {
+            _widgets = new WidgetProvider();
+        }
+        catch (Exception exception)
+        {
+            StartupLog.Write(exception.ToString());
+        }
+
+        _timer = window.DispatcherQueue.CreateTimer();
+        _timer.Interval = PollSchedule.AgentsActive;
+        _timer.Tick += (_, _) => PushWidgets();
+        _timer.Start();
         PushWidgets();
     }
 
@@ -52,12 +93,21 @@ public partial class App : Application
     {
         try
         {
-            _widgets.PushAll();
+            _widgets?.PushAll();
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // The Widgets host is not attached in a plain settings launch.
+            StartupLog.Write(exception.ToString());
         }
+    }
+
+    private static class Native
+    {
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hwnd, int command);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hwnd);
     }
 }
 

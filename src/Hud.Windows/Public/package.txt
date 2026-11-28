@@ -1,0 +1,1 @@
+Widget definitions are declared in Package.appxmanifest.

@@ -12,9 +12,16 @@ public sealed partial class SettingsWindow : Window
     {
         _session = session;
         InitializeComponent();
-        SystemBackdrop = new MicaBackdrop();
-        ExtendsContentIntoTitleBar = true;
-        AppWindow.Resize(new global::Windows.Graphics.SizeInt32(520, 640));
+        try
+        {
+            SystemBackdrop = new MicaBackdrop();
+            ExtendsContentIntoTitleBar = true;
+            AppWindow.Resize(new global::Windows.Graphics.SizeInt32(520, 640));
+        }
+        catch (Exception exception)
+        {
+            StartupLog.Write(exception.ToString());
+        }
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.Tick += (_, _) => _ = RefreshAsync();
