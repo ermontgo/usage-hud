@@ -22,6 +22,16 @@ public sealed partial class SettingsWindow : Window
         _ = RefreshAsync();
     }
 
+    private void OpenDeveloperSettings(object sender, RoutedEventArgs args)
+    {
+        _ = global::Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:developers"));
+    }
+
+    private void ShowPinSteps(object sender, RoutedEventArgs args)
+    {
+        Message.Text = "Install the MSIX, turn Developer Mode on, then press Win+W. Choose the plus beside your picture and add Usage HUD.";
+    }
+
     private async void SignInCursor(object sender, RoutedEventArgs args)
     {
         var start = await _session.StartCursorLoginAsync(CancellationToken.None);

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Hud.Core;
 using Microsoft.Windows.Widgets.Providers;
+using WinRT;
 
 namespace Hud.Windows;
 
@@ -131,7 +132,19 @@ internal sealed class WidgetProviderFactory : IClassFactory
 {
     public int CreateInstance(IntPtr outer, ref Guid riid, out IntPtr instance)
     {
-        instance = Marshal.GetIUnknownForObject(new WidgetProvider());
+        instance = IntPtr.Zero;
+        if (outer != IntPtr.Zero)
+        {
+            return unchecked((int)0x80040110);
+        }
+
+        var unknown = new Guid("00000000-0000-0000-C000-000000000046");
+        if (riid != unknown && riid != typeof(IWidgetProvider).GUID)
+        {
+            return unchecked((int)0x80004002);
+        }
+
+        instance = MarshalInspectable<IWidgetProvider>.FromManaged(new WidgetProvider());
         return 0;
     }
 

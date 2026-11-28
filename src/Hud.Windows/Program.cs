@@ -13,13 +13,20 @@ public static class Program
         var comServer = args.Any(arg => arg.Equals("-RegisterProcessAsComServer", StringComparison.OrdinalIgnoreCase));
         if (comServer)
         {
-            var registrar = new Thread(WidgetComServer.Register)
+            var ready = new ManualResetEventSlim(false);
+            var registrar = new Thread(() =>
             {
-                IsBackground = true,
+                WidgetComServer.Register();
+                ready.Set();
+                Thread.Sleep(Timeout.Infinite);
+            })
+            {
+                IsBackground = false,
                 Name = "Usage HUD widget COM"
             };
             registrar.SetApartmentState(ApartmentState.MTA);
             registrar.Start();
+            ready.Wait();
         }
 
         Application.Start(context =>
