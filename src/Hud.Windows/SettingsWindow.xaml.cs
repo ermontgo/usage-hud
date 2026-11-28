@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using Hud.Core;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
+using Microsoft.Win32;
 
 namespace Hud.Windows;
 
@@ -27,6 +29,7 @@ public sealed partial class SettingsWindow : Window
         timer.Tick += (_, _) => _ = RefreshAsync();
         timer.Start();
         _ = RefreshAsync();
+        _ = RefreshWidgetStatusAsync();
     }
 
     private void OpenDeveloperSettings(object sender, RoutedEventArgs args)
@@ -34,9 +37,29 @@ public sealed partial class SettingsWindow : Window
         _ = global::Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:developers"));
     }
 
-    private void ShowPinSteps(object sender, RoutedEventArgs args)
+    private async void ReloadWidgets(object sender, RoutedEventArgs args)
     {
-        Message.Text = "Install the MSIX, turn Developer Mode on, then press Win+W. Choose the plus beside your picture and add Usage HUD.";
+        var stopped = 0;
+        foreach (var name in new[] { "Widgets", "WidgetService" })
+        {
+            foreach (var process in Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    stopped++;
+                }
+                catch (Exception exception)
+                {
+                    StartupLog.Write(exception.ToString());
+                }
+            }
+        }
+
+        Message.Text = stopped == 0
+            ? "The Widgets board was not running. Press Win+W, then the plus beside your picture."
+            : "The Widgets board was closed. Press Win+W, then the plus beside your picture.";
+        await RefreshWidgetStatusAsync();
     }
 
     private async void SignInCursor(object sender, RoutedEventArgs args)
@@ -78,35 +101,96 @@ public sealed partial class SettingsWindow : Window
 
     private async Task RefreshAsync()
     {
-        var status = await _session.StatusAsync(CancellationToken.None);
-        var snapshot = _session.Current;
-        Preview.Text = PreviewText(snapshot);
-        CursorStatus.Text = status.CursorSignedIn
-            ? "Signed in. The IDE database and web cookies are not read."
-            : "Not signed in.";
-        if (!string.IsNullOrWhiteSpace(status.CursorLoginError))
+        try
         {
-            CursorStatus.Text += " " + status.CursorLoginError;
+            var status = await _session.StatusAsync(CancellationToken.None);
+            var snapshot = _session.Current;
+            var cursor = snapshot.Cursor.Configured
+                ? $"Signed in. {snapshot.Cursor.Summary}"
+                : "Not signed in.";
+            if (!string.IsNullOrWhiteSpace(status.CursorLoginError))
+            {
+                cursor += " " + status.CursorLoginError;
+            }
+
+            var copilot = status.CopilotSignedIn ? "Token saved." : "Not signed in.";
+            if (!string.IsNullOrWhiteSpace(status.CopilotUserCode))
+            {
+                copilot += $" GitHub code {status.CopilotUserCode}.";
+            }
+
+            if (!string.IsNullOrWhiteSpace(status.CopilotError))
+            {
+                copilot += " " + status.CopilotError;
+            }
+
+            var claude = status.Claude switch
+            {
+                "ok" => "Claude Code session found.",
+                "expired" => "Claude Code session expired. Open Claude Code.",
+                "api-key" => "This login is an API key, so there is no plan window.",
+                _ => "Claude Code is not signed in."
+            };
+            var preview = PreviewText(snapshot);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                Preview.Text = preview;
+                CursorStatus.Text = cursor;
+                CopilotStatus.Text = copilot;
+                ClaudeStatus.Text = claude;
+            });
+        }
+        catch (Exception exception)
+        {
+            StartupLog.Write(exception.ToString());
+        }
+    }
+
+    private async Task RefreshWidgetStatusAsync()
+    {
+        WidgetStatus.Text = "Checking the widget registration.";
+        var developer = DeveloperMode()
+            ? "Developer Mode is on."
+            : "Developer Mode is off, so Windows hides this sideloaded widget.";
+        string registration;
+        try
+        {
+            var catalog = global::Windows.ApplicationModel.AppExtensions.AppExtensionCatalog.Open("com.microsoft.windows.widgets");
+            var extensions = await catalog.FindAllAsync();
+            var registered = extensions.Any(item => string.Equals(item.Package.Id.Name, "UsageHUD", StringComparison.OrdinalIgnoreCase));
+            registration = registered
+                ? "Windows has the Usage HUD widget registration."
+                : "Windows does not have a Usage HUD widget registration.";
+        }
+        catch (Exception exception)
+        {
+            registration = exception.Message;
+            StartupLog.Write(exception.ToString());
         }
 
-        CopilotStatus.Text = status.CopilotSignedIn ? "Token saved." : "Not signed in.";
-        if (!string.IsNullOrWhiteSpace(status.CopilotUserCode))
+        var text = developer + " " + registration + " Press Win+W and use the plus beside your picture.";
+        DispatcherQueue.TryEnqueue(() => WidgetStatus.Text = text);
+    }
+
+    private static bool DeveloperMode()
+    {
+        foreach (var hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
         {
-            CopilotStatus.Text += $" GitHub code {status.CopilotUserCode}.";
+            try
+            {
+                using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock");
+                if (key?.GetValue("AllowDevelopmentWithoutDevLicense") is int value && value != 0)
+                {
+                    return true;
+                }
+            }
+            catch (Exception)
+            {
+                // The key is absent when Developer Mode has never been switched on.
+            }
         }
 
-        if (!string.IsNullOrWhiteSpace(status.CopilotError))
-        {
-            CopilotStatus.Text += " " + status.CopilotError;
-        }
-
-        ClaudeStatus.Text = status.Claude switch
-        {
-            "ok" => "Claude Code session found.",
-            "expired" => "Claude Code session expired. Open Claude Code.",
-            "api-key" => "This login is an API key, so there is no plan window.",
-            _ => "Claude Code is not signed in."
-        };
+        return false;
     }
 
     private static string PreviewText(Snapshot snapshot)

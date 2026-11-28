@@ -6,23 +6,46 @@ namespace Hud.Windows;
 public sealed class PasswordVaultSecretStore : ISecretStore
 {
     private const string Resource = "UsageHUD";
+    private readonly object _gate = new();
+    private readonly Dictionary<string, string?> _memory = new(StringComparer.Ordinal);
 
     public Task<string?> GetAsync(string name, CancellationToken cancellationToken)
     {
+        lock (_gate)
+        {
+            if (_memory.TryGetValue(name, out var cached))
+            {
+                return Task.FromResult(cached);
+            }
+        }
+
+        string? value = null;
         try
         {
             var credential = new PasswordVault().Retrieve(Resource, name);
             credential.RetrievePassword();
-            return Task.FromResult<string?>(credential.Password);
+            value = credential.Password;
         }
         catch (Exception)
         {
-            return Task.FromResult<string?>(null);
+            value = null;
         }
+
+        lock (_gate)
+        {
+            _memory[name] = value;
+        }
+
+        return Task.FromResult(value);
     }
 
     public Task SetAsync(string name, string value, CancellationToken cancellationToken)
     {
+        lock (_gate)
+        {
+            _memory[name] = value;
+        }
+
         var vault = new PasswordVault();
         try
         {
@@ -39,6 +62,11 @@ public sealed class PasswordVaultSecretStore : ISecretStore
 
     public Task DeleteAsync(string name, CancellationToken cancellationToken)
     {
+        lock (_gate)
+        {
+            _memory[name] = null;
+        }
+
         try
         {
             var vault = new PasswordVault();

@@ -94,6 +94,27 @@ try {
         $package = Join-Path $artifacts "UsageHUD-$rid.msix"
         $publicCert = Join-Path $artifacts "UsageHUD-$rid.cer"
         Copy-Item $msix.FullName $package -Force
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($package)
+        try {
+            $entry = $zip.GetEntry('AppxManifest.xml')
+            if (-not $entry) {
+                throw "AppxManifest.xml is missing from $package"
+            }
+            $reader = New-Object IO.StreamReader($entry.Open())
+            try {
+                $manifestText = $reader.ReadToEnd()
+            }
+            finally {
+                $reader.Dispose()
+            }
+        }
+        finally {
+            $zip.Dispose()
+        }
+        if ($manifestText -notmatch 'com\.microsoft\.windows\.widgets' -or $manifestText -notmatch 'UsageHud') {
+            throw "The package manifest does not register the Usage HUD widget."
+        }
         $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
             $pfx,
             $password,
