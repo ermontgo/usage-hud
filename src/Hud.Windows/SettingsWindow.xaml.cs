@@ -40,7 +40,7 @@ public sealed partial class SettingsWindow : Window
     private async void ReloadWidgets(object sender, RoutedEventArgs args)
     {
         var stopped = 0;
-        foreach (var name in new[] { "Widgets", "WidgetService" })
+        foreach (var name in new[] { "Widgets", "WidgetService", "WidgetBoard" })
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
@@ -146,30 +146,56 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private async Task RefreshWidgetStatusAsync()
+    private Task RefreshWidgetStatusAsync()
     {
-        WidgetStatus.Text = "Checking the widget registration.";
-        var developer = DeveloperMode()
-            ? "Developer Mode is on."
-            : "Developer Mode is off, so Windows hides this sideloaded widget.";
-        string registration;
+        string text;
         try
         {
-            var catalog = global::Windows.ApplicationModel.AppExtensions.AppExtensionCatalog.Open("com.microsoft.windows.widgets");
-            var extensions = await catalog.FindAllAsync();
-            var registered = extensions.Any(item => string.Equals(item.Package.Id.Name, "UsageHUD", StringComparison.OrdinalIgnoreCase));
-            registration = registered
-                ? "Windows has the Usage HUD widget registration."
-                : "Windows does not have a Usage HUD widget registration.";
+            text = DescribeWidgetRegistration();
         }
         catch (Exception exception)
         {
-            registration = exception.Message;
             StartupLog.Write(exception.ToString());
+            text = exception.Message;
         }
 
-        var text = developer + " " + registration + " Press Win+W and use the plus beside your picture.";
-        DispatcherQueue.TryEnqueue(() => WidgetStatus.Text = text);
+        WidgetStatus.Text = text;
+        return Task.CompletedTask;
+    }
+
+    private static string DescribeWidgetRegistration()
+    {
+        string version;
+        string root;
+        try
+        {
+            var package = global::Windows.ApplicationModel.Package.Current;
+            var id = package.Id.Version;
+            version = $"{id.Major}.{id.Minor}.{id.Build}.{id.Revision}";
+            root = package.InstalledLocation.Path;
+        }
+        catch (Exception exception)
+        {
+            StartupLog.Write(exception.ToString());
+            return "Usage HUD is not running as an installed package, so Windows cannot list it as a widget.";
+        }
+
+        var manifestPath = Path.Combine(root, "AppxManifest.xml");
+        var manifest = File.Exists(manifestPath) ? File.ReadAllText(manifestPath) : "";
+        var defined = manifest.Contains("Definition Id=\"UsageHud\"", StringComparison.Ordinal);
+        var icon = File.Exists(Path.Combine(root, "ProviderAssets", "Icon.png"));
+        var screenshot = File.Exists(Path.Combine(root, "ProviderAssets", "Screenshot.png"));
+        var developer = DeveloperMode();
+        var verdict = !developer
+            ? "Developer Mode is off, so Windows hides this sideloaded widget. Turn it on, click Reload the Widgets board, then press Win+W."
+            : !defined
+                ? "This install does not contain a widget definition."
+                : !icon || !screenshot
+                    ? "The widget images are missing from the installed package."
+                    : "Developer Mode is on and this install contains the Usage HUD widget. Press Win+W and use the plus beside your picture.";
+        var message = $"Installed version {version}. {verdict}";
+        StartupLog.Write(message + $" icon={icon} screenshot={screenshot} defined={defined}");
+        return message;
     }
 
     private static bool DeveloperMode()

@@ -26,8 +26,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Public\**\*" />
     <Content Include="Assets\**\*" />
+    <Content Include="ProviderAssets\**\*.png" />
+    <Content Include="Public\**\*" />
   </ItemGroup>
 
   <ItemGroup>

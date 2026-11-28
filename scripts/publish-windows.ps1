@@ -112,7 +112,7 @@ try {
             $hasIcon = $false
             foreach ($item in $zip.Entries) {
                 if ($item.FullName -like '*Microsoft.Windows.Widgets.dll') { $hasDll = $true }
-                if ($item.FullName -like '*Square44x44Logo.png') { $hasIcon = $true }
+                if ($item.FullName -eq 'ProviderAssets/Icon.png' -or $item.FullName -eq 'ProviderAssets\Icon.png') { $hasIcon = $true }
             }
         }
         finally {
@@ -122,7 +122,7 @@ try {
             throw "The package manifest does not register the Usage HUD widget."
         }
         if (-not $hasDll -or -not $hasIcon) {
-            throw "The package is missing Microsoft.Windows.Widgets.dll or the widget icon."
+            throw "The package is missing Microsoft.Windows.Widgets.dll or ProviderAssets/Icon.png."
         }
         $loaded = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
             $pfx,
