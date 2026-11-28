@@ -14,7 +14,7 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(520, 640));
+        AppWindow.Resize(new global::Windows.Graphics.SizeInt32(520, 640));
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.Tick += (_, _) => _ = RefreshAsync();
@@ -26,7 +26,7 @@ public sealed partial class SettingsWindow : Window
     {
         var start = await _session.StartCursorLoginAsync(CancellationToken.None);
         Message.Text = "Approve the sign-in in the browser. Usage HUD keeps that session in PasswordVault.";
-        _ = Windows.System.Launcher.LaunchUriAsync(new Uri(start.Url));
+        _ = global::Windows.System.Launcher.LaunchUriAsync(new Uri(start.Url));
     }
 
     private async void SaveApiKey(object sender, RoutedEventArgs args)
@@ -43,7 +43,7 @@ public sealed partial class SettingsWindow : Window
         {
             var start = await _session.StartCopilotDeviceAsync(CancellationToken.None);
             Message.Text = $"Enter {start.UserCode} on GitHub.";
-            _ = Windows.System.Launcher.LaunchUriAsync(new Uri(start.VerificationUri));
+            _ = global::Windows.System.Launcher.LaunchUriAsync(new Uri(start.VerificationUri));
         }
         catch (InvalidOperationException exception)
         {

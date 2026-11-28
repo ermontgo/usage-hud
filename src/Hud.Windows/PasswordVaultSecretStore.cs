@@ -1,5 +1,5 @@
 using Hud.Core;
-using Windows.Security.Credentials;
+using global::Windows.Security.Credentials;
 
 namespace Hud.Windows;
 

@@ -72,9 +72,13 @@ try {
             -p:Platform=$platform `
             -p:RuntimeIdentifier=$rid `
             -p:WindowsAppSDKSelfContained=true `
+            -p:GenerateAppxPackageOnBuild=true `
             -p:AppxPackageSigningEnabled=true `
             -p:PackageCertificateKeyFile=$pfx `
             -p:PackageCertificatePassword=$password
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet publish failed for $rid with exit code $LASTEXITCODE"
+        }
         $msix = Get-ChildItem -Path (Join-Path $root 'src\Hud.Windows') -Recurse -Filter *.msix |
             Where-Object { $_.FullName -match [regex]::Escape($platform) -or $_.Name -match $rid } |
             Sort-Object LastWriteTime -Descending |
