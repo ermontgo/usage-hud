@@ -26,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Public\**\*" />
     <Content Include="Assets\**\*" />
   </ItemGroup>
 
