@@ -45,7 +45,8 @@ public sealed class SystemCommandRunner : ICommandRunner
             FileName = fileName,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            CreateNoWindow = true
         };
         foreach (var arg in args)
         {
